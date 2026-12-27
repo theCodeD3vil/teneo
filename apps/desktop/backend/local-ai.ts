@@ -33,6 +33,9 @@ let classifierVerification:
   | { key: string; answer: Promise<boolean> }
   | undefined;
 
+/** The last answer of `hasVerifiedClassifier`, for saving without waiting. */
+let classifierReady = false;
+
 let inferenceChain: Promise<void> = Promise.resolve();
 const backgroundTasks = new Set<Promise<unknown>>();
 
@@ -40,6 +43,7 @@ export function isLocalAiOptedIn(app: TinyApp): Promise<boolean> {
   optIn ??= app.store.get(preference()).then(
     (value) => {
       optedInCached = value === true;
+      if (optedInCached) void hasVerifiedClassifier(app);
       return optedInCached;
     },
     () => {
@@ -53,6 +57,10 @@ export function isLocalAiOptedIn(app: TinyApp): Promise<boolean> {
 
 export function isLocalAiOptedInSync(): boolean {
   return optedInCached;
+}
+
+export function isClassifierReady(): boolean {
+  return classifierReady;
 }
 
 export async function primeLocalAiState(app: TinyApp): Promise<boolean> {
@@ -238,6 +246,11 @@ async function hasVerifiedGemma(app: TinyApp): Promise<boolean> {
 }
 
 async function hasVerifiedClassifier(app: TinyApp): Promise<boolean> {
+  classifierReady = await verifyClassifier(app).catch(() => false);
+  return classifierReady;
+}
+
+async function verifyClassifier(app: TinyApp): Promise<boolean> {
   if (!(await isSandboxReady())) return false;
   const { weights, tokenizer } = await classifierPaths(app);
   const [wStat, tStat] = await Promise.all([
@@ -640,7 +653,7 @@ async function installClassifierModel(
 
   let stagedFromLocal = false;
   if (isDevRun()) {
-    const devArtifactDir = `${desktopRoot()}/${localAiBuildFolder}/benchmarks/minilm-finetune/lookup-quant/artifact-lean`;
+    const devArtifactDir = `${desktopRoot()}/${localAiBuildFolder}/teneo-v2`;
     const [localW, localT] = await Promise.all([
       tjs.stat(`${devArtifactDir}/model.onnx`).catch(() => null),
       tjs.stat(`${devArtifactDir}/tokenizer.model`).catch(() => null),
@@ -819,6 +832,7 @@ export async function removeLocalAi(app: TinyApp, id?: unknown) {
       await removeFileIfPresent(weights);
       await removeFileIfPresent(tokenizer);
       classifierVerification = undefined;
+      classifierReady = false;
     }
     if (removeGemma) {
       await removeFileIfPresent(await gemmaPath(app));

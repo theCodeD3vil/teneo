@@ -43,7 +43,7 @@ const labelledValue = new RegExp(
   "dgiu",
 );
 const passwordSentence = new RegExp(
-  String.raw`(?<![\p{L}\p{N}])(?:${passwordWords}|palavra-passe|clave)${purpose}?\s+(?:is|es|est|ist|lautet|é|è|to|auf|a|à|en|in)\s+(?:(?:now|jetzt|ahora|maintenant|agora|adesso|nu)\s+)?(?<value>[^\s"'<>]{6,})`,
+  String.raw`(?<![\p{L}\p{N}])(?:${passwordWords}|palavra-passe|clave|chave|chiave|clé|sleutel|schlüssel)${purpose}?\s+(?:is|es|est|ist|lautet|é|è|to|auf|a|à|en|in)\s+(?:(?:now|jetzt|ahora|maintenant|agora|adesso|nu)\s+)?(?<value>[^\s"'<>]{6,})`,
   "dgiu",
 );
 // Case matters here: "mysql -P" is a port.
@@ -60,15 +60,46 @@ const splitCodes = new RegExp(
   "dgu",
 );
 
-// The multilingual cues Teneo-V1 was trained and benchmarked with.
-const accessCue =
-  /login|sign.in|authenticat|authoriz|verify|verification|unlock|credential|passcode|password|keypad|\bpin\b|recover|access|connexion|connecter|vérifi|authentif|autorisa|accès|déverrou|identit|sesión|verifica|acceso|autentic|autoriz|desbloqu|identidad|código|contraseña|seña|sicherheit|anmeld|zugang|prüf|authentifiz|entsperr|kennwort|passwort|bestätig|\btan\b/i;
-// "login" and "access" also appear around invoices, times and room numbers.
-const shortCodeCue =
-  /verify|verification|unlock|disarm|passcode|keypad|\bpins?\b|\bsms\b|recover|\bcode\s*$|vérifi|déverrou|désarm|récup|verifica|desbloqu|desactiva|recuper|código|entsperr|prüf|bestätig|\btan\b/i;
-// Words that say nothing about a short number, such as "token 4096".
-const keyCue =
-  /(?:^|[^a-z\d])(?:bearer|passphrase|passwd|token|api[ _-]?key|client[ _-]?secret|(?:access|secret)[ _-]?key|x-(?:access|auth|api)(?:-[\w-]+)?)(?=$|[^a-z\d])/i;
+/** Words that make the scanner ask about a value nearby. */
+interface Cues {
+  access: RegExp;
+  /** Not for short numbers: "token 4096" is a count. */
+  key: RegExp;
+  shortCode: RegExp;
+}
+/** Without Teneo-V2 a doubtful value stays masked, so ask about few. */
+const narrowCues: Cues = {
+  access:
+    /login|sign.in|authenticat|authoriz|verify|verification|unlock|credential|passcode|password|keypad|\bpin\b|recover|access|connexion|connecter|vérifi|authentif|autorisa|accès|déverrou|identit|sesión|verifica|acceso|autentic|autoriz|desbloqu|identidad|código|contraseña|seña|sicherheit|anmeld|zugang|prüf|authentifiz|entsperr|kennwort|passwort|bestätig|\btan\b/i,
+  key: /(?:^|[^a-z\d])(?:bearer|passphrase|passwd|token|api[ _-]?key|client[ _-]?secret|(?:access|secret)[ _-]?key|x-(?:access|auth|api)(?:-[\w-]+)?)(?=$|[^a-z\d])/i,
+  shortCode:
+    /verify|verification|unlock|disarm|passcode|keypad|\bpins?\b|\bsms\b|recover|\bcode\s*$|vérifi|déverrou|désarm|récup|verifica|desbloqu|desactiva|recuper|código|entsperr|prüf|bestätig|\btan\b/i,
+};
+/** Teneo-V2 was trained to clear the order numbers and room codes these add. */
+const wideCues: Cues = {
+  access:
+    /login|sign.in|authenticat|authoriz|verify|verification|unlock|credential|passcode|password|keypad|\bpin\b|recover|access|connexion|connecter|vérifi|authentif|autorisa|accès|déverrou|clé|identit|sesión|verifica|acceso|autentic|autoriz|desbloqu|identidad|código|contraseña|seña|sicherheit|anmeld|zugang|prüf|authentifiz|entsperr|kennwort|passwort|bestätig|\btan\b|schlüssel|clave|senha|chave|chiave|codice|accedere|accesso|wachtwoord|sleutel|inlog|bevestig|toegang/i,
+  key: /(?:^|[^a-z\d])(?:bearer|passphrase|passwd|token|jeton|secret|key|api[ _-]?key|client[ _-]?secret|(?:access|secret)[ _-]?key|x-(?:access|auth|api)(?:-[\w-]+)?)(?=$|[^a-z\d])/i,
+  shortCode: new RegExp(
+    [
+      String.raw`code|codice|código|\botp\b|\b[2m]fa\b|two.(?:step|factor)|\bpins?\b|\btan\b|\bsms\b|texted|passwor[dt]|passcode|kennwort|contraseña|senha|wachtwoord|mot de passe`,
+      String.raw`verif|vérif|confirm|approve|authori[sz]|unlock|disarm|recover|keypad|combination|\b(?:sign|log)(?:s|ed|ged|ging|ing)?[ -]?in\b|\b(?:door|gate|safe|vault|alarm|padlock|locker|lockbox|bike lock|key box)\b|get in(?:to)?\b`,
+      String.raw`entsperr|prüf|bestätig|einlogg|anmeld|freigeb|freizugeb|tresor|schloss|schlüssel|alarm|\btür|\btor\b`,
+      String.raw`déverrou|désarm|récup|connecter|valider|coffre|cadenas|\bporte\b|portail|s'ouvre`,
+      String.raw`desbloqu|desactiva|recuper|iniciar sesión|para entrar|aprobar|validar|caja fuerte|candado|puerta|verja`,
+      String.raw`cofre|portão|\bporta\b|cassaforte|cancello|accedere|sblocc|\bdeur|poort|kluis|inlog|te loggen|bevestig|ontgrendel`,
+    ].join("|"),
+    "i",
+  ),
+};
+/** A mixed value near a password word: "try Tulip2031 as the password". */
+const nearPassword = new RegExp(
+  String.raw`${passwordWords}|palavra-passe|\b(?:pass|pw|pwd)\b|wi-?fi|wlan`,
+  "i",
+);
+// Bounded lookaheads: a long text without spaces must stay fast to scan.
+const mixedWord =
+  /(?<![^\s"'(:=])(?=[^\s"'<>]{0,63}\p{Ll})(?=[^\s"'<>]{0,63}\p{Lu})(?=[^\s"'<>]{0,63}\d)[^\s"'<>()/]{6,64}(?![^\s"')])/gu;
 const identifier =
   /[A-Za-z0-9][A-Za-z0-9_+/=-]{11,}|(?<![\w-])\d{4,8}(?![\w-])/g;
 
@@ -92,7 +123,7 @@ function isPlaceholder(value: string): boolean {
   );
 }
 
-/** Must stay the format Teneo-V1 was trained on: other values are hidden too. */
+/** Must stay the format Teneo-V2 was trained on: other values are hidden too. */
 export function redactedContext(
   text: string,
   start: number,
@@ -122,9 +153,51 @@ function isPartOfLargerNumber(text: string, start: number, end: number) {
   );
 }
 
+const measure =
+  /^\s?(?:ms|milli\w+|sec\w*|sek\w*|segundos?|second[ios]|min(?:ute|uto|uti)?[nsi]?|hours?|heures?|horas?|stunden?|days?|bytes?|[kmg]b|px|mm|cm|k[gm]|euros?|dollars?|tokens?|rows?|%|€|\$)(?![\p{L}\d])/iu;
+const publicCode =
+  /(?:\b(?:error|exit|status|return|reason|http|stop|zip|post(?:al)?|area|country|dial|airport|promo|discount|coupon|voucher|product|item|course|colou?r) code|\bzip|fehlercode|postleitzahl|gutscheincode|code (?:d['’]erreur|erreur|postal|promo)|código (?:de error|postal|promocional)|codice postale|foutcode|postcode)(?: (?:is|was|ist|est|es|è))?:?\s$/i;
+const yearBefore =
+  /\b(?:in|since|from|until|by|early|late|seit|jahr|ab|en|depuis|desde|dal|sinds|©|copyright)\s$/i;
+
+/** A duration, amount, public code or year is never a login code. */
+function isEverydayNumber(text: string, start: number, end: number) {
+  const before = text.slice(Math.max(0, start - 40), start);
+  return (
+    measure.test(text.slice(end, end + 16)) ||
+    publicCode.test(before) ||
+    (/^(?:19|20)\d\d$/.test(text.slice(start, end)) && yearBefore.test(before))
+  );
+}
+
+/** A generated key or password copied on its own. There is no text around it to
+ * judge, so only its shape counts: mixed characters that spell no words. */
+function isGeneratedValue(value: string): boolean {
+  // A key looks just like a commit id or checksum here: mask them all.
+  if (/^[\da-f]{32,1000}$/i.test(value)) return true;
+  if (
+    !/^[\w+/=~!@#$%^&*-]{12,256}$/.test(value) ||
+    !/[a-z]/.test(value) ||
+    !/[A-Z]/.test(value) ||
+    !/\d/.test(value) ||
+    /^sha\d+-/.test(value) ||
+    isPath(value)
+  )
+    return false;
+  const withoutWords = value.replace(
+    /[A-Z][a-z]{2,}|[a-z]{3,}|\d{4,}|[_-]/g,
+    "",
+  );
+  return withoutWords.length / value.length >= 0.5;
+}
+
 /** Identify exact values first. Only ambiguous values go to the model, with
  * the value itself replaced. The reply cannot echo text or invent offsets. */
-export function credentialCandidates(text: string): CredentialCandidate[] {
+export function credentialCandidates(
+  text: string,
+  hasTeneoV2 = false,
+): CredentialCandidate[] {
+  const cues = hasTeneoV2 ? wideCues : narrowCues;
   const sample = text.slice(0, scanLimit);
   const spans: CredentialCandidate[] = [];
   let modelChecks = 0;
@@ -240,7 +313,8 @@ export function credentialCandidates(text: string): CredentialCandidate[] {
     if (isShortCode) {
       if (
         text.length > shortCodeTextLimit ||
-        isPartOfLargerNumber(sample, start, end)
+        isPartOfLargerNumber(sample, start, end) ||
+        isEverydayNumber(sample, start, end)
       )
         continue;
     } else if (!/\d/.test(value) || !/[A-Z_+/=]/.test(value) || isPath(value)) {
@@ -255,11 +329,26 @@ export function credentialCandidates(text: string): CredentialCandidate[] {
     }
     const nearby = `${before} ${after}`;
     const hasCue = isShortCode
-      ? shortCodeCue.test(before) || shortCodeCue.test(after)
-      : accessCue.test(nearby) || keyCue.test(nearby);
+      ? cues.shortCode.test(before) || cues.shortCode.test(after)
+      : cues.access.test(nearby) || cues.key.test(nearby);
     if (hasCue) {
       add(start, end, true);
     }
+  }
+  for (const match of hasTeneoV2 ? sample.matchAll(mixedWord) : []) {
+    const value = match[0].replace(/[.,;:!?]+$/, "");
+    const start = match.index;
+    const end = start + value.length;
+    const line = `${sample
+      .slice(Math.max(0, start - 60), start)
+      .split("\n")
+      .at(-1)} ${sample.slice(end, end + 60).split("\n", 1)[0]}`;
+    if (value.length >= 6 && nearPassword.test(line)) add(start, end, true);
+  }
+  const copied = text.length <= 1_000 ? text.trim() : "";
+  if (!spans.length && isGeneratedValue(copied)) {
+    const start = text.indexOf(copied);
+    add(start, start + copied.length);
   }
   return spans.sort((a, b) => a.start - b.start);
 }

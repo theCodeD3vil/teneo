@@ -124,6 +124,23 @@ try {
   const database = await initializeDatabase(app);
   check(await turnOnSecretEncryption(app), "secret encryption enabled");
 
+  // Teneo-V2 is installed, so everyday codes are checked too.
+  const doorCode = await saveText("Side door code: 5512");
+  const orderNumber = await saveText("Order code 88120 has shipped");
+  check(
+    doorCode.secrets.length === 1 && orderNumber.secrets.length === 1,
+    "everyday codes are masked on save once Teneo-V2 is installed",
+  );
+  await waitForLocalAiIdle();
+  check(
+    (await getClipboardItem(doorCode.id, app))?.secrets.length === 1,
+    "Teneo-V2 keeps a door code masked",
+  );
+  check(
+    (await getClipboardItem(orderNumber.id, app))?.secrets.length === 0,
+    "Teneo-V2 clears an order number",
+  );
+
   // 2. Copy BTS test A: Benign lookalike in prose is masked + encrypted immediately,
   //    then unmasked + decrypted behind the scenes by Q12, bumping syncSeq so peers receive it.
   const benignLookalike =

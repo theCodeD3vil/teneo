@@ -18,11 +18,11 @@ bun run local-ai:build
 bun run local-ai:smoke
 ```
 
-The smoke test also runs the shipped scanner and Teneo-V1 over the cases in
+The smoke test also runs the shipped scanner and Teneo-V2 over the cases in
 `backend/credential-cases.ts`, and fails if detection or false alarms get worse.
 It requires both models. Install them from Settings in Teneo Debug,
 or place the pinned artifacts in its dev model folder. Q12 artifacts can also
-be supplied in `.local-ai-build/benchmarks/minilm-finetune/lookup-quant/artifact-lean/`
+be supplied in `.local-ai-build/teneo-v2/`
 as `model.onnx` and `tokenizer.model`. With Gemma installed, run the real
 backend integration tests:
 
@@ -36,6 +36,6 @@ The release packager stages and signs the helper for each Mac architecture
 before creating the DMG and ZIP. See the
 [release process](../../../../docs/release-process.md). The Q12 artifacts are
 published separately in
-[`theCodeD3vil/teneo-models@q12-v1`](https://github.com/theCodeD3vil/teneo-models/releases/tag/q12-v1);
+[`theCodeD3vil/teneo-models@q12-v2`](https://github.com/theCodeD3vil/teneo-models/releases/tag/q12-v2);
 `bun run local-ai:publish-models` verifies local files against the app's
 catalog and will not overwrite existing pinned assets.

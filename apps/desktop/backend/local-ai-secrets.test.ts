@@ -150,6 +150,72 @@ test("finds secrets behind more labels, sentences, commands and split codes", ()
     expect([text, ...values(text)]).toEqual([text]);
 });
 
+test("asks about everyday codes in every supported language", () => {
+  const checked = (text: string) =>
+    ambiguousCandidates(credentialCandidates(text, true)).map(
+      ({ start, end }) => text.slice(start, end),
+    );
+  // Until Teneo-V2 is installed, nothing could clear these again.
+  expect(credentialCandidates("Side door code: 5512 for order 88120")).toEqual(
+    [],
+  );
+  for (const text of [
+    "the otp is 5512",
+    "Side door code: 5512",
+    "The safe opens with 5512",
+    "Enter 5512 to confirm the order",
+    "Der Türcode ist 5512",
+    "Le coffre s'ouvre avec 5512",
+    "La caja fuerte se abre con 5512",
+    "Digite 5512 para entrar na conta",
+    "Il codice del cancello: 5512",
+    "Gebruik 5512 om in te loggen",
+    "Voer 5512 in bij de kluis",
+  ])
+    expect([text, ...checked(text)]).toEqual([text, "5512"]);
+  expect(checked("try Tulip2031 as the password")).toEqual(["Tulip2031"]);
+
+  for (const text of [
+    "Login took 5512 ms",
+    "Tokens expire after 5512 seconds",
+    "Exit code 5512 after login",
+    "The zip code is 55120, use the side door",
+    "Fehlercode 5512 beim Anmelden",
+    "Le code postal est 55120",
+    "We changed the login in 2025",
+    "Passwords use SHA256 or bcrypt",
+  ])
+    expect([text, ...checked(text)]).toEqual([text]);
+});
+
+test("masks a generated value copied on its own", () => {
+  for (const value of [
+    "q7R2tVXb4Kd9LmZ8sWf3",
+    "Xk4!pR9zQ2vT",
+    "aB3_dE6-gH9jK2mN",
+    "fb3e6134c98d1f0a7be25c6d90814af3",
+    "FB3E6134C98D1F0A7BE25C6D90814AF3E27B5D6C",
+    "0a1b2c3d".repeat(16),
+  ])
+    expect(credentialCandidates(`${value}\n`)).toEqual([
+      { start: 0, end: value.length, label: possibleCredentialLabel },
+    ]);
+  for (const text of [
+    "iPhone15ProMaxCase",
+    "TypeScriptVersion5Config",
+    "IMG_20251103_Login",
+    "getUserById2FromCache",
+    "Q3Report2026FinalDraft",
+    "feature/AUTH-2291-LoginFix",
+    "3f2504e0-4f89-41d3-9a0c-0305e82c3301",
+    "fb3e613",
+    "Merged fb3e6134c98d1f0a7be25c6d90814af3e27b5d6c",
+    "MacBookPro18",
+    "sha512-q7R2tVXb4Kd9LmZ8sWf3",
+  ])
+    expect([text, ...credentialCandidates(text)]).toEqual([text]);
+});
+
 test("applies one answer to each uncertain value and hides it from the others", () => {
   const text =
     "Docs page kP9_xR4vN2mQ8zL7wT5 covers login. Send mW7JOh9_kYe406Cz2QR as the bearer.";

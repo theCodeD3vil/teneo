@@ -49,6 +49,7 @@ import {
   classifyLocalAiText,
   getLocalAiStatus,
   hasLocalAiPreviewModel,
+  isClassifierReady,
   isLocalAiOptedIn,
   isLocalAiOptedInSync,
   trackLocalAiTask,
@@ -256,7 +257,9 @@ export function prepareTextDetection(
       needsBts: false,
     };
   }
-  const candidates = optedIn ? credentialCandidates(text) : [];
+  const candidates = optedIn
+    ? credentialCandidates(text, isClassifierReady())
+    : [];
   if (candidates.length > 0) {
     found.secrets = mergeCredentialSpans(
       found.secrets,
