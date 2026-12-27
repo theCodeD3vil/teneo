@@ -14,14 +14,9 @@
     "@tailwindcss/vite": "catalog:",
     "@teneo/ui": "workspace:*",
     "@vueuse/core": "catalog:",
-    "class-variance-authority": "catalog:",
-    "clsx": "catalog:",
-    "reka-ui": "catalog:",
     "shadcn-vue": "^2.8.2",
-    "tailwind-merge": "catalog:",
     "tailwindcss": "catalog:",
-    "vue": "catalog:",
-    "vue-sonner": "catalog:"
+    "vue": "catalog:"
   },
   "devDependencies": {
     "@iconify-json/tabler": "catalog:",

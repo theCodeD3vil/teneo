@@ -20,8 +20,7 @@
     "highlight.js": "^11.12.0",
     "reka-ui": "catalog:",
     "tailwind-merge": "catalog:",
-    "vue": "catalog:",
-    "vue-sonner": "catalog:"
+    "vue": "catalog:"
   },
   "devDependencies": {
     "@types/culori": "^4.0.1"
