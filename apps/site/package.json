@@ -14,13 +14,13 @@
     "@tailwindcss/vite": "catalog:",
     "@teneo/ui": "workspace:*",
     "@vueuse/core": "catalog:",
-    "shadcn-vue": "^2.8.2",
+    "shadcn-vue": "^2.9.0",
     "tailwindcss": "catalog:",
     "vue": "catalog:"
   },
   "devDependencies": {
     "@iconify-json/tabler": "catalog:",
-    "@sentry/vite-plugin": "^11.14.0",
+    "@sentry/vite-plugin": "^11.28.0",
     "@types/node": "catalog:",
     "@vitejs/plugin-vue": "catalog:",
     "@vue/tsconfig": "catalog:",
