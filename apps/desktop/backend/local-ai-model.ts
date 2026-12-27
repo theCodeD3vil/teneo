@@ -1,12 +1,13 @@
 // The catalog ships with Teneo, not from a URL supplied by the webview.
 const modelReleaseBase =
-  "https://github.com/theCodeD3vil/teneo-models/releases/download/q12-v2";
+  "https://github.com/theCodeD3vil/teneo-models/releases/download/tenny-v2.0.0";
 
 export const localAiModelsDirectory = "models";
 
 export const classifierModel = {
   id: "teneo-minilm-q12-classifier",
-  name: "Teneo-V2",
+  name: "Tenny",
+  version: "2.0.0",
   role: "classification",
   description: "Classifies possible credentials in copied and synced text",
   bytes: 172_112_443 + 5_568_950,

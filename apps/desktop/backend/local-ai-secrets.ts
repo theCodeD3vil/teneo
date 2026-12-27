@@ -67,7 +67,7 @@ interface Cues {
   key: RegExp;
   shortCode: RegExp;
 }
-/** Without Teneo-V2 a doubtful value stays masked, so ask about few. */
+/** Without Tenny a doubtful value stays masked, so ask about few. */
 const narrowCues: Cues = {
   access:
     /login|sign.in|authenticat|authoriz|verify|verification|unlock|credential|passcode|password|keypad|\bpin\b|recover|access|connexion|connecter|vérifi|authentif|autorisa|accès|déverrou|identit|sesión|verifica|acceso|autentic|autoriz|desbloqu|identidad|código|contraseña|seña|sicherheit|anmeld|zugang|prüf|authentifiz|entsperr|kennwort|passwort|bestätig|\btan\b/i,
@@ -75,7 +75,7 @@ const narrowCues: Cues = {
   shortCode:
     /verify|verification|unlock|disarm|passcode|keypad|\bpins?\b|\bsms\b|recover|\bcode\s*$|vérifi|déverrou|désarm|récup|verifica|desbloqu|desactiva|recuper|código|entsperr|prüf|bestätig|\btan\b/i,
 };
-/** Teneo-V2 was trained to clear the order numbers and room codes these add. */
+/** Tenny was trained to clear the order numbers and room codes these add. */
 const wideCues: Cues = {
   access:
     /login|sign.in|authenticat|authoriz|verify|verification|unlock|credential|passcode|password|keypad|\bpin\b|recover|access|connexion|connecter|vérifi|authentif|autorisa|accès|déverrou|clé|identit|sesión|verifica|acceso|autentic|autoriz|desbloqu|identidad|código|contraseña|seña|sicherheit|anmeld|zugang|prüf|authentifiz|entsperr|kennwort|passwort|bestätig|\btan\b|schlüssel|clave|senha|chave|chiave|codice|accedere|accesso|wachtwoord|sleutel|inlog|bevestig|toegang/i,
@@ -123,7 +123,7 @@ function isPlaceholder(value: string): boolean {
   );
 }
 
-/** Must stay the format Teneo-V2 was trained on: other values are hidden too. */
+/** Must stay the format Tenny was trained on: other values are hidden too. */
 export function redactedContext(
   text: string,
   start: number,
@@ -195,9 +195,9 @@ function isGeneratedValue(value: string): boolean {
  * the value itself replaced. The reply cannot echo text or invent offsets. */
 export function credentialCandidates(
   text: string,
-  hasTeneoV2 = false,
+  hasTenny = false,
 ): CredentialCandidate[] {
-  const cues = hasTeneoV2 ? wideCues : narrowCues;
+  const cues = hasTenny ? wideCues : narrowCues;
   const sample = text.slice(0, scanLimit);
   const spans: CredentialCandidate[] = [];
   let modelChecks = 0;
@@ -335,7 +335,7 @@ export function credentialCandidates(
       add(start, end, true);
     }
   }
-  for (const match of hasTeneoV2 ? sample.matchAll(mixedWord) : []) {
+  for (const match of hasTenny ? sample.matchAll(mixedWord) : []) {
     const value = match[0].replace(/[.,;:!?]+$/, "");
     const start = match.index;
     const end = start + value.length;

@@ -155,7 +155,7 @@ test("asks about everyday codes in every supported language", () => {
     ambiguousCandidates(credentialCandidates(text, true)).map(
       ({ start, end }) => text.slice(start, end),
     );
-  // Until Teneo-V2 is installed, nothing could clear these again.
+  // Until Tenny is installed, nothing could clear these again.
   expect(credentialCandidates("Side door code: 5512 for order 88120")).toEqual(
     [],
   );

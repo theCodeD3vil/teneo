@@ -3,7 +3,7 @@
 // keeping large ML weights separate from Teneo's signed app release pipeline.
 //
 // Usage (from apps/desktop):
-//   bun scripts/publish-local-ai-models.ts [--dir /path/to/teneo-v2]
+//   bun scripts/publish-local-ai-models.ts [--dir /path/to/tenny]
 /* oxlint-disable no-console -- CLI release utility */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -25,7 +25,7 @@ import { localAiBuildFolder } from "../src/types/local-ai-dev.ts";
 import { ghArgs } from "./gh-command.ts";
 
 const REPO = "theCodeD3vil/teneo-models";
-const TAG = "q12-v2";
+const TAG = `tenny-v${classifierModel.version}`;
 
 const desktop = fileURLToPath(new URL("..", import.meta.url)).replace(
   /\/$/,
@@ -90,7 +90,7 @@ function getGithubResource<T>(path: string): T | null {
 }
 
 const sourceDir = resolve(
-  option("--dir") ?? join(desktop, localAiBuildFolder, "teneo-v2"),
+  option("--dir") ?? join(desktop, localAiBuildFolder, "tenny"),
 );
 
 const weightsSource = existsSync(
@@ -133,7 +133,7 @@ try {
   writeFileSync(sumsPath, sums);
 
   const notes = [
-    `## MiniLMv2 Q12 Credential Classifier (\`${TAG}\`)`,
+    `## ${classifierModel.name} ${classifierModel.version}`,
     "",
     "Lookup-quantized 12-bit XNLI MiniLMv2 ONNX weights and compact SentencePiece tokenizer used by Teneo's sandboxed on-device credential classifier.",
     "",
@@ -210,7 +210,7 @@ try {
       "--repo",
       REPO,
       "--title",
-      `MiniLMv2 Q12 Credential Classifier (${TAG})`,
+      `${classifierModel.name} ${classifierModel.version}`,
       "--notes-file",
       notesPath,
       stagedWeights,

@@ -42,7 +42,7 @@ const devModelsDir = join(
 const weights = resolve(process.argv[3] ?? join(devModelsDir, model.filename));
 
 function resolveQ12Paths(): { weights: string; tokenizer: string } | null {
-  const benchDir = resolve(join(localAiBuildFolder, "teneo-v2"));
+  const benchDir = resolve(join(localAiBuildFolder, "tenny"));
   const benchW = join(benchDir, "model.onnx");
   const benchT = join(benchDir, "tokenizer.model");
   if (existsSync(benchW) && existsSync(benchT)) {
@@ -166,7 +166,7 @@ function smokeQ12() {
       throw new Error(`${name}: classifier did not return an allowed label`);
     }
     if (got === expected) q12Correct += 1;
-    // Known issue: Teneo-V2 keeps some links to password articles masked.
+    // Known issue: Tenny keeps some links to password articles masked.
     else if (name !== "q12-help-article")
       throw new Error(`${name}: wrong label`);
     console.log(`${name}: ${got === expected ? "match" : "mismatch"}`);

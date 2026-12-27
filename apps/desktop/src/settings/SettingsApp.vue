@@ -9,6 +9,7 @@ import { Button } from "@teneo/ui/components/button";
 import { computed } from "vue";
 import AlertCircleIcon from "~icons/tabler/alert-circle";
 
+import ModelUpdateBanner from "@/components/settings/ModelUpdateBanner.vue";
 import SettingsTabManager from "@/components/settings/SettingsTabManager.vue";
 import { useAccessibilityPermission } from "@/composables/useAccessibilityPermission";
 import { showWindowWhenPainted } from "@/lib/window-ready";
@@ -54,6 +55,7 @@ void showWindowWhenPainted(initialCheck);
           <Button size="sm" @click="openSetup"> Finish setup </Button>
         </AlertAction>
       </Alert>
+      <ModelUpdateBanner />
     </SettingsTabManager>
   </div>
 </template>

@@ -530,16 +530,20 @@ export async function getLocalAiStatus(app: TinyApp): Promise<LocalAiStatus> {
     avail ? hasVerifiedGemma(app) : Promise.resolve(false),
     avail ? hasVerifiedClassifier(app) : Promise.resolve(false),
   ]);
+  const { weights } = await classifierPaths(app);
+  const hasClassifierFile = (await bytesAt(weights)) > 0;
 
   const models: LocalAiModelStatus[] = [
     {
       id: classifierModel.id,
       name: classifierModel.name,
+      version: classifierModel.version,
       role: classifierModel.role,
       description: classifierModel.description,
       bytes: classifierModel.bytes,
       available: avail,
       installed: classifierInstalled,
+      needsUpdate: avail && !classifierInstalled && hasClassifierFile,
       downloading: downloadingModelId === classifierModel.id,
       downloadedBytes:
         downloadingModelId === classifierModel.id ? downloadedBytes : 0,
@@ -552,6 +556,7 @@ export async function getLocalAiStatus(app: TinyApp): Promise<LocalAiStatus> {
       bytes: gemmaModel.bytes,
       available: avail,
       installed: gemmaInstalled,
+      needsUpdate: false,
       downloading: downloadingModelId === gemmaModel.id,
       downloadedBytes:
         downloadingModelId === gemmaModel.id ? downloadedBytes : 0,
@@ -653,7 +658,7 @@ async function installClassifierModel(
 
   let stagedFromLocal = false;
   if (isDevRun()) {
-    const devArtifactDir = `${desktopRoot()}/${localAiBuildFolder}/teneo-v2`;
+    const devArtifactDir = `${desktopRoot()}/${localAiBuildFolder}/tenny`;
     const [localW, localT] = await Promise.all([
       tjs.stat(`${devArtifactDir}/model.onnx`).catch(() => null),
       tjs.stat(`${devArtifactDir}/tokenizer.model`).catch(() => null),
