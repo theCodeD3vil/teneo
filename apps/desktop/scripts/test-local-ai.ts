@@ -7,9 +7,20 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
 import {
+  type CredentialCase,
+  everydayCases,
+  holdoutCases,
+} from "../backend/credential-cases.ts";
+import {
   classifierModel,
   developmentModel as model,
 } from "../backend/local-ai-model.ts";
+import {
+  ambiguousCandidates,
+  applyCredentialAnswers,
+  type CredentialAnswer,
+  credentialCandidates,
+} from "../backend/local-ai-secrets.ts";
 import {
   localAiBuildFolder,
   localAiClientRelativePath,
@@ -170,6 +181,64 @@ function smokeQ12() {
   console.log(
     `Q12 XPC batch passed (${batchResult.ms} ms for ${q12Cases.length} items; ${q12Correct}/${q12Cases.length} synthetic matches).`,
   );
+
+  // The shipped scanner and the real model together, as a copy goes through them.
+  const answers = new Map<string, CredentialAnswer>();
+  function measure(cases: CredentialCase[]) {
+    const scanned = cases.map((item) => ({
+      item,
+      candidates: credentialCandidates(item.text),
+    }));
+    const contexts = [
+      ...new Set(
+        scanned.flatMap(({ candidates }) =>
+          ambiguousCandidates(candidates).map(({ context }) => context),
+        ),
+      ),
+    ].filter((context) => !answers.has(context));
+    for (let start = 0; start < contexts.length; start += 32) {
+      const batch = contexts.slice(start, start + 32);
+      const lines = call(
+        ["classify-q12", ...q12VerifyArgs, String(classifierModel.cutoff)],
+        encodeFramedBatch(batch),
+      ).output.split("\n");
+      if (lines.length !== batch.length)
+        throw new Error("Q12 did not answer every context");
+      batch.forEach((context, index) =>
+        answers.set(context, lines[index] as CredentialAnswer),
+      );
+    }
+    const score = { secrets: 0, caught: 0, harmless: 0, hidden: 0 };
+    for (const { item, candidates } of scanned) {
+      const spans = applyCredentialAnswers(
+        candidates,
+        ambiguousCandidates(candidates).map(
+          ({ context }) => answers.get(context) ?? null,
+        ),
+      );
+      if (!item.secrets.length) {
+        score.harmless += 1;
+        if (spans.length) score.hidden += 1;
+      }
+      for (const [from, to] of item.secrets) {
+        score.secrets += 1;
+        if (spans.some((span) => span.start <= from && span.end >= to))
+          score.caught += 1;
+      }
+    }
+    return score;
+  }
+  for (const [name, cases, minCaught, maxHidden] of [
+    ["holdout", holdoutCases(), 1_856, 448],
+    ["everyday", everydayCases(), 35, 9],
+  ] as const) {
+    const score = measure(cases);
+    console.log(
+      `${name}: caught ${score.caught}/${score.secrets} credentials, hid ${score.hidden}/${score.harmless} harmless copies`,
+    );
+    if (score.caught < minCaught || score.hidden > maxHidden)
+      throw new Error(`Credential detection got worse on the ${name} cases`);
+  }
 }
 smokeQ12();
 

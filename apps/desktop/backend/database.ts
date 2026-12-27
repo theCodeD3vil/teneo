@@ -53,7 +53,15 @@ import {
   isLocalAiOptedInSync,
   trackLocalAiTask,
 } from "./local-ai";
-import { credentialCandidates, mergeCredentialSpans } from "./local-ai-secrets";
+import {
+  ambiguousCandidates,
+  applyCredentialAnswers,
+  type CredentialAnswer,
+  type CredentialCandidate,
+  credentialCandidates,
+  mergeCredentialSpans,
+  withoutRechecked,
+} from "./local-ai-secrets";
 import { appPaths } from "./paths";
 import {
   areHistorySecretsLocked,
@@ -221,7 +229,7 @@ function createIndexes(database: Database): void {
 export interface PendingItemClassification {
   id: string;
   text: string;
-  candidates: ReturnType<typeof credentialCandidates>;
+  candidates: CredentialCandidate[];
   retainedPossibleSpans?: SecretSpan[];
 }
 
@@ -233,7 +241,7 @@ export function prepareTextDetection(
   link: ClipboardLink | null;
   actions: number;
   actionsVersion: number;
-  candidates: ReturnType<typeof credentialCandidates>;
+  candidates: CredentialCandidate[];
   needsBts: boolean;
 } {
   const found = detectInText(text);
@@ -266,9 +274,7 @@ export function prepareTextDetection(
       needsBts: false,
     };
   }
-  const hasAmbiguous = candidates.some((candidate) =>
-    Boolean(candidate.context),
-  );
+  const hasAmbiguous = ambiguousCandidates(candidates).length > 0;
   const hasErrorCandidate = needsErrorLineCheck(
     text,
     found.secrets.length > 0,
@@ -330,18 +336,12 @@ export async function saveClipboardItem(
     let retainedPossibleSpans: SecretSpan[] | undefined;
     if (repeated) {
       const previousSecrets = parseSecrets(repeated.secrets);
-      const firstAmbiguous = prepared?.candidates.find((c) =>
-        Boolean(c.context),
-      );
       retainedPossibleSpans = optedIn
-        ? previousSecrets.filter(
-            (span) =>
-              span.label === possibleCredentialLabel &&
-              !(
-                firstAmbiguous &&
-                span.start === firstAmbiguous.start &&
-                span.end === firstAmbiguous.end
-              ),
+        ? withoutRechecked(
+            previousSecrets.filter(
+              (span) => span.label === possibleCredentialLabel,
+            ),
+            prepared?.candidates ?? [],
           )
         : previousSecrets;
       savedItem.secrets = mergeCredentialSpans(
@@ -493,38 +493,24 @@ export function scheduleItemsClassification(
       const status = await getLocalAiStatus(app);
       if (!status.enabled) return;
 
-      const ambiguousEntries = uniqueJobs
-        .map((job, index) => ({
-          index,
-          ambiguous: job.candidates.find((c) => Boolean(c.context)),
-        }))
-        .filter((entry) => Boolean(entry.ambiguous?.context));
-
-      const secretLabels =
-        ambiguousEntries.length > 0
-          ? await classifyLocalAiSecretBatch(
-              ambiguousEntries.map((entry) => entry.ambiguous!.context!),
-              app,
-            )
+      const contextsByJob = uniqueJobs.map((job) =>
+        ambiguousCandidates(job.candidates).map(({ context }) => context),
+      );
+      // Repeated lines, as in a log, need only one answer.
+      const contexts = [...new Set(contextsByJob.flat())];
+      const labels =
+        contexts.length > 0
+          ? await classifyLocalAiSecretBatch(contexts, app)
           : [];
+      const answerByContext = new Map<string, CredentialAnswer>(
+        contexts.map((context, index) => [context, labels[index] ?? null]),
+      );
 
       if (!(await isLocalAiOptedIn(app))) return;
-
-      const labelByJobIndex = new Map<
-        number,
-        "possible_secret" | "no_signal" | null
-      >();
-      for (let i = 0; i < ambiguousEntries.length; i += 1) {
-        labelByJobIndex.set(
-          ambiguousEntries[i]!.index,
-          secretLabels[i] ?? null,
-        );
-      }
 
       const canPreview = await hasLocalAiPreviewModel(app);
       const resolved: Array<{
         job: PendingItemClassification;
-        ambiguous: ReturnType<typeof credentialCandidates>[number] | undefined;
         secrets: SecretSpan[];
         link: ClipboardLink | null;
         actions: number;
@@ -534,25 +520,20 @@ export function scheduleItemsClassification(
       for (let index = 0; index < uniqueJobs.length; index += 1) {
         if (!isLocalAiOptedInSync()) return;
         const job = uniqueJobs[index]!;
-        const ambiguous = job.candidates.find((c) => Boolean(c.context));
-        const secretAnswer = labelByJobIndex.get(index) ?? null;
+        const answers = contextsByJob[index]!.map(
+          (context) => answerByContext.get(context) ?? null,
+        );
         const base = detectInText(job.text);
-        const keptCandidates = job.candidates
-          .filter(
-            (candidate) =>
-              candidate !== ambiguous || secretAnswer !== "no_signal",
-          )
-          .map(({ start, end, label }) => ({ start, end, label }));
+        const keptCandidates = applyCredentialAnswers(job.candidates, answers);
         const secrets = mergeCredentialSpans(
           base.secrets,
           mergeCredentialSpans(keptCandidates, job.retainedPossibleSpans ?? []),
         );
         const link = secrets.length > 0 ? null : base.link;
         let actions = computeDeterministicActions(job.text, secrets.length > 0);
-        let actionsVersion: number =
-          ambiguous && secretAnswer === null
-            ? ClipboardItemActionsVersion.deterministic
-            : ClipboardItemActionsVersion.localAi;
+        let actionsVersion: number = answers.includes(null)
+          ? ClipboardItemActionsVersion.deterministic
+          : ClipboardItemActionsVersion.localAi;
 
         if (needsErrorLineCheck(job.text, secrets.length > 0, link !== null)) {
           if (!canPreview) {
@@ -573,7 +554,6 @@ export function scheduleItemsClassification(
 
         resolved.push({
           job,
-          ambiguous,
           secrets,
           link,
           actions,
@@ -630,14 +610,11 @@ export function scheduleItemsClassification(
           const readable = await decryptRow(row, app);
           if (!readable || readable.value !== item.job.text) continue;
 
-          const extraOnRow = parseSecrets(row.secrets).filter(
-            (span) =>
-              span.label === possibleCredentialLabel &&
-              !(
-                item.ambiguous &&
-                span.start === item.ambiguous.start &&
-                span.end === item.ambiguous.end
-              ),
+          const extraOnRow = withoutRechecked(
+            parseSecrets(row.secrets).filter(
+              (span) => span.label === possibleCredentialLabel,
+            ),
+            item.job.candidates,
           );
           const finalSecrets =
             extraOnRow.length > 0

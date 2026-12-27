@@ -15,7 +15,6 @@ import {
   localAiModelsDirectory,
   maxInferenceBytes,
 } from "./local-ai-model";
-import { credentialCandidates } from "./local-ai-secrets";
 import { appPaths } from "./paths";
 
 const classifierIdleSeconds = 5;
@@ -940,21 +939,4 @@ export async function classifyLocalAiText(
     const answer = await runClient(gemmaArgs("preview", path), input);
     return epoch === generation ? answer || null : null;
   });
-}
-
-export async function detectLocalAiCredentials(text: string, app: TinyApp) {
-  if (!(await isLocalAiOptedIn(app))) return [];
-  const candidates = credentialCandidates(text);
-  if (!candidates.length) return [];
-
-  // One inference per capture. An explicit field is already a strong signal.
-  // If there are additional ambiguous candidates, or the runner is unavailable,
-  // keep them masked rather than treating an unchecked value as benign.
-  const ambiguous = candidates.find((candidate) => candidate.context);
-  const answer = ambiguous?.context
-    ? await classifyLocalAiText("secrets", ambiguous.context, app)
-    : null;
-  return candidates
-    .filter((candidate) => candidate !== ambiguous || answer !== "no_signal")
-    .map(({ start, end, label }) => ({ start, end, label }));
 }

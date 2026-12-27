@@ -18,7 +18,9 @@ bun run local-ai:build
 bun run local-ai:smoke
 ```
 
-The smoke test requires both models. Install them from Settings in Teneo Debug,
+The smoke test also runs the shipped scanner and Teneo-V1 over the cases in
+`backend/credential-cases.ts`, and fails if detection or false alarms get worse.
+It requires both models. Install them from Settings in Teneo Debug,
 or place the pinned artifacts in its dev model folder. Q12 artifacts can also
 be supplied in `.local-ai-build/benchmarks/minilm-finetune/lookup-quant/artifact-lean/`
 as `model.onnx` and `tokenizer.model`. With Gemma installed, run the real
