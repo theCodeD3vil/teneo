@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { useQueryClient } from "@tanstack/vue-query";
-import { openPanelHotkeyId } from "@teneo/shared/types/settings";
-import { showPanelEvent } from "@teneo/shared/types/windows";
+import {
+  panelHiddenEvent,
+  panelShownEvent,
+  preparePanelEvent,
+} from "@teneo/shared/types/windows";
 import { nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 
 import HomeFooter from "./components/HomeFooter.vue";
@@ -11,7 +14,6 @@ import TabManager from "./components/TabManager.vue";
 import { catchUpOnHistory, useClipboardItem } from "./composables/useClipboard";
 import { useHotkeys } from "./composables/useHotkeys";
 import { usePanelIdleCleanup } from "./composables/usePanelIdleCleanup";
-import { PANEL_WIDTH } from "./constants/system";
 import type { ClipboardHistoryItem } from "./types/clipboard";
 import {
   notifyPanelVisibility,
@@ -74,29 +76,9 @@ function slideTransition(offsetClass: string) {
 const previewTransition = slideTransition("translate-x-6");
 const listTransition = slideTransition("-translate-x-6");
 
-async function toggleWindow() {
-  const windowState = await tiny.win.getState();
-  if (windowState?.visible) {
-    await tiny.api.call("hidePanel");
-    notifyPanelVisibility(false);
-    resetPanel();
-    return;
-  }
-  await showWindow();
-}
-
-async function showWindow() {
-  const trayPosition = await tiny.tray.position();
-
-  //exit if we cant get the menubar icon position
-  if (!trayPosition) return;
-
-  //position the window under the menubar icon, centered
-  const calulatedXPosition =
-    trayPosition.x + trayPosition.width / 2 - PANEL_WIDTH / 2;
-  const calculatedYPosition = trayPosition.y + trayPosition.height;
-  tiny.win.setPosition(calulatedXPosition, calculatedYPosition);
-
+// The backend opens the panel (backend/panel.ts). It asks for this first, and
+// shows the panel once it hears back or has waited long enough.
+async function preparePanel({ id }: { id: number }): Promise<void> {
   // Normally already on All from when the panel hid, so nothing re-renders here.
   // If not, wait for it: a window shown meanwhile paints the old tab first.
   resetPanel();
@@ -107,10 +89,12 @@ async function showWindow() {
   await catchUpOnHistory(queryClient);
   await nextTick();
   void document.body.offsetHeight; // lay the list out now, while the window is hidden
-  // The main window is a panel (tinyjs.json): show() gives it the keyboard
-  // without activating Teneo, so macOS stays on a full-screen Space
-  await tiny.win.show();
-  notifyPanelVisibility(true);
+  await tiny.api.call("panelReady", { id });
+}
+
+function handlePanelHidden(): void {
+  notifyPanelVisibility(false);
+  resetPanel();
 }
 
 async function isCursorOverTray(): Promise<boolean> {
@@ -134,15 +118,11 @@ async function hideWindowOnBlur(): Promise<void> {
   // app, settings window included.
   if (windowState?.visible && !(await isCursorOverTray())) {
     await tiny.win.hide({ app: false });
-    notifyPanelVisibility(false);
-    resetPanel();
+    handlePanelHidden();
   }
 }
 
-// The global shortcut set in Settings › Hotkeys toggles the panel like the tray icon
-let unsubscribeFromHotkeys: (() => void) | undefined;
-// Sent when the user finishes the first-launch setup window
-let unsubscribeFromShowPanel: (() => void) | undefined;
+let unsubscribeFromPanel: (() => void)[] = [];
 
 onMounted(() => {
   // the panel starts hidden (an accessory app): copies wait until it shows
@@ -150,20 +130,17 @@ onMounted(() => {
     if (!state?.visible) notifyPanelVisibility(false);
   });
   window.addEventListener("blur", hideWindowOnBlur);
-  tiny.tray.onClick(async () => {
-    await toggleWindow();
-  });
-  unsubscribeFromHotkeys = tiny.api.on("hotkey", ({ id }: { id: string }) => {
-    if (id === openPanelHotkeyId) void toggleWindow();
-  });
-  unsubscribeFromShowPanel = tiny.api.on(showPanelEvent, showWindow);
+  unsubscribeFromPanel = [
+    tiny.api.on(preparePanelEvent, preparePanel),
+    tiny.api.on(panelShownEvent, () => notifyPanelVisibility(true)),
+    tiny.api.on(panelHiddenEvent, handlePanelHidden),
+  ];
   window.addEventListener(resetPanelEvent, resetPreview);
 });
 
 onUnmounted(() => {
   window.removeEventListener("blur", hideWindowOnBlur);
-  unsubscribeFromHotkeys?.();
-  unsubscribeFromShowPanel?.();
+  for (const unsubscribe of unsubscribeFromPanel) unsubscribe();
   window.removeEventListener(resetPanelEvent, resetPreview);
 });
 const clipboardItemsCount = ref(0);

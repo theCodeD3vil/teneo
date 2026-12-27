@@ -1,6 +1,6 @@
 // tinyjs backend — full system access via txiki.js (the 'tjs' global).
 // Every api method is callable from the page: await tiny.api.call('hello', {...})
-import { pickSettings } from "@teneo/shared/types/settings";
+import { openPanelHotkeyId, pickSettings } from "@teneo/shared/types/settings";
 
 import { getAppIconUrl } from "./app-icons";
 import { backdoorFoundAt, removeBackdoorAtLaunch } from "./backdoor-cleanup";
@@ -53,6 +53,7 @@ import {
 } from "./local-ai";
 import { suggestLocalAiAction } from "./local-ai-preview";
 import { openItemFiles, openLink, revealItemFile } from "./open-targets";
+import { panelReady, reloadCrashedPanel, togglePanel } from "./panel";
 import {
   HistoryKeychainAccessRequired,
   LockedHistoryError,
@@ -106,6 +107,7 @@ export const api: Record<string, TinyApiHandler> = {
   linkPreview: ({ url }, app) => getLinkPreview(url, app),
   linkPreviewImage: ({ url }, app) => getLinkPreviewImage(url, app),
   hidePanel: (_parameters, app) => hidePanel(app),
+  panelReady: ({ id }) => panelReady(id),
   openSettings: (_parameters, app) => openSettingsWindow(app),
   finishSetup: (_parameters, app) => finishSetup(app),
   openSetup: (_parameters, app) => openSetupWindow(app),
@@ -228,6 +230,23 @@ export async function onClipboardChange(
     throw error;
   }
   await trimClipboardHistory(app); // keeps "Maximum items" as copies come in
+}
+
+// A bare click on the menu bar icon has no id (a menu item's click would)
+export async function onTray(id: string | null, app: TinyApp) {
+  if (id === null) await togglePanel(app, "tray");
+}
+
+export async function onHotkey(id: string, app: TinyApp) {
+  if (id === openPanelHotkeyId) await togglePanel(app, "shortcut");
+}
+
+// Also asked whether pages may navigate: no answer keeps tinyjs's own rules
+export async function onNavigate(
+  { window, kind }: TinyNavEvent,
+  app: TinyApp,
+): Promise<void> {
+  if (window === "main" && kind === "crash") await reloadCrashedPanel(app);
 }
 
 export function onWindowClosed(windowId: string, app: TinyApp) {

@@ -134,8 +134,6 @@ let unsubscribeFromHistory: (() => void) | undefined;
 let unsubscribeFromLock: (() => void) | undefined;
 // The history changed while the panel was hidden
 let missedChanges = false;
-/** How long showing the panel waits for a list that changed while hidden */
-const catchUpWaitMs = 200;
 
 function useHistoryChanges(queryClient: QueryClient): void {
   onMounted(() => {
@@ -175,29 +173,18 @@ function useHistoryChanges(queryClient: QueryClient): void {
   });
 }
 
-/** As the panel shows: read what changed while it was hidden, waiting a
- *  moment for it so the panel rarely opens on the old list. */
+/** Before the panel shows: read what changed while it was hidden. The backend
+ *  limits how long the panel waits for this: timers here run late while hidden. */
 export async function catchUpOnHistory(
   queryClient: QueryClient,
 ): Promise<void> {
   if (!missedChanges) return;
   missedChanges = false;
-  const refetched = Promise.all([
-    queryClient.refetchQueries({
-      queryKey: clipboardItemsQueryKey,
-      type: "active",
-      stale: true,
-    }),
-    queryClient.refetchQueries({
-      queryKey: clipboardItemQueryKey,
-      type: "active",
-      stale: true,
-    }),
-  ]);
-  await Promise.race([
-    refetched,
-    new Promise((resolve) => setTimeout(resolve, catchUpWaitMs)),
-  ]);
+  await Promise.all(
+    [clipboardItemsQueryKey, clipboardItemQueryKey].map((queryKey) =>
+      queryClient.refetchQueries({ queryKey, type: "active", stale: true }),
+    ),
+  );
 }
 
 function uniqueById(items: ClipboardHistoryItem[]): ClipboardHistoryItem[] {
