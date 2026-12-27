@@ -40,6 +40,7 @@ import {
   trimClipboardHistory,
 } from "./history-limits";
 import { parseListRequest } from "./history-query";
+import { historyVersion } from "./history-version";
 import {
   getLinkPreview,
   getLinkPreviewImage,
@@ -53,7 +54,15 @@ import {
 } from "./local-ai";
 import { suggestLocalAiAction } from "./local-ai-preview";
 import { openItemFiles, openLink, revealItemFile } from "./open-targets";
-import { panelReady, reloadCrashedPanel, togglePanel } from "./panel";
+import {
+  closePanel,
+  panelDrawn,
+  panelKeyboardChanged,
+  panelListDrawn,
+  reloadCrashedPanel,
+  togglePanel,
+  type TrayClick,
+} from "./panel";
 import {
   HistoryKeychainAccessRequired,
   LockedHistoryError,
@@ -75,7 +84,6 @@ import {
   closeUpdateWindow,
   getAvailableUpdate,
   handleWindowClosed,
-  hidePanel,
   openSettingsWindow,
   openSetupWindow,
   openUpdateWindow,
@@ -87,8 +95,11 @@ const sync = (app: TinyApp) => (syncManager ??= createSyncManager(app));
 
 export const api: Record<string, TinyApiHandler> = {
   appIcon: ({ bundleId }, app) => getAppIconUrl(bundleId, app),
-  clipboardItems: (request, app) =>
-    listClipboardItems(app, parseListRequest(request)),
+  clipboardItems: async (request, app) => {
+    const version = historyVersion(); // before reading, as it may change during
+    const page = await listClipboardItems(app, parseListRequest(request));
+    return { ...page, version };
+  },
   clipboardItem: ({ id }, app) =>
     typeof id === "string" ? getClipboardItem(id, app) : null,
   deleteClipboardItem: ({ id }, app) => softDeleteClipboardItem(id, app),
@@ -106,8 +117,9 @@ export const api: Record<string, TinyApiHandler> = {
   revealItemFile: ({ id }, app) => revealItemFile(id, app),
   linkPreview: ({ url }, app) => getLinkPreview(url, app),
   linkPreviewImage: ({ url }, app) => getLinkPreviewImage(url, app),
-  hidePanel: (_parameters, app) => hidePanel(app),
-  panelReady: ({ id }) => panelReady(id),
+  hidePanel: (_parameters, app) => closePanel(app, { byPage: true }),
+  panelListDrawn: ({ version }) => panelListDrawn(version),
+  panelDrawn: ({ id }) => panelDrawn(id),
   openSettings: (_parameters, app) => openSettingsWindow(app),
   finishSetup: (_parameters, app) => finishSetup(app),
   openSetup: (_parameters, app) => openSetupWindow(app),
@@ -233,8 +245,19 @@ export async function onClipboardChange(
 }
 
 // A bare click on the menu bar icon has no id (a menu item's click would)
-export async function onTray(id: string | null, app: TinyApp) {
-  if (id === null) await togglePanel(app, "tray");
+export async function onTray(
+  id: string | null,
+  app: TinyApp,
+  click?: TrayClick,
+) {
+  if (id === null) await togglePanel(app, "tray", click);
+}
+
+export async function onWindowState(
+  { win, focused }: { win: string; focused: boolean },
+  app: TinyApp,
+) {
+  if (win === "main") await panelKeyboardChanged(app, focused);
 }
 
 export async function onHotkey(id: string, app: TinyApp) {

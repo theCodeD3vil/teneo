@@ -15,9 +15,10 @@ const idleCleanupDelay = 2 * 60 * 1000;
 
 /**
  * Keeps a hidden panel small. As it hides, the list goes back to its first
- * page (it's reset to the top anyway) and the lists of other tabs and
- * searches are dropped. Hidden for a while, every preview, icon and item
- * nothing on screen uses goes too; they reload when their card next shows.
+ * page (it's reset to the top anyway) and the lists of the other tabs are
+ * dropped, all but the one the panel opens on. Hidden for a while, every
+ * preview, icon and item nothing on screen uses goes too; they reload when
+ * their card next shows.
  */
 export function usePanelIdleCleanup(): void {
   const queryClient = useQueryClient();
@@ -41,6 +42,7 @@ export function usePanelIdleCleanup(): void {
     queryClient.removeQueries({
       queryKey: clipboardItemsQueryKey,
       type: "inactive",
+      predicate: ({ queryKey: [, kind] }) => kind !== "all",
     });
     cleanupTimeout = setTimeout(() => {
       queryClient.removeQueries({ type: "inactive" });

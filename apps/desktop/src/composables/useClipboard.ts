@@ -11,6 +11,7 @@ import {
   onMounted,
   onUnmounted,
   toValue,
+  watch,
 } from "vue";
 
 import {
@@ -20,25 +21,29 @@ import {
   type ClipboardListPage,
   type ClipboardListRequest,
 } from "@/types/clipboard";
-import { isPanelHidden } from "@/utils/panel-reset";
+import { isPanelShown } from "@/utils/panel-reset";
 
 export const clipboardItemsQueryKey = ["clipboard-items"] as const;
 export const clipboardItemQueryKey = ["clipboard-item"] as const;
 export const clipboardCacheDuration = 5 * 60 * 1000;
-/** Items per page: a panel's worth and some to scroll into before the next loads */
-export const clipboardPageSize = 50;
+/** Enough to fill the panel: kept drawn while it's hidden, so it opens at once */
+const firstPageSize = 20;
+/** The pages after it, the first of which loads once the panel is on screen */
+const pageSize = 50;
 
 export type ClipboardListFilter = Pick<ClipboardListRequest, "kind" | "search">;
+/** A page, and the version of the history it was read at */
+type VersionedListPage = ClipboardListPage & { version: number | null };
 export type ClipboardListData = InfiniteData<
-  ClipboardListPage,
+  VersionedListPage,
   ClipboardListCursor | undefined
 >;
 
 /**
- * The history for one tab and search, a page at a time: the first page loads
- * with the panel, loadMore fetches the next as the list nears its end. The
- * backend's change event refetches what's loaded, so a copy, pin or delete
- * shows at once.
+ * The history for one tab and search, a page at a time: a short first page is
+ * kept ready while the panel is hidden, the next loads as it shows, and
+ * loadMore fetches the others as the list nears its end. The backend's change
+ * event refetches what's loaded, so a copy, pin or delete shows at once.
  */
 export function useClipboardList(
   filter: MaybeRefOrGetter<ClipboardListFilter>,
@@ -60,7 +65,7 @@ export function useClipboardList(
         kind,
         search,
         cursor: pageParam,
-        limit: clipboardPageSize,
+        limit: pageParam ? pageSize : firstPageSize,
       }),
     initialPageParam: undefined as ClipboardListCursor | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
@@ -84,18 +89,30 @@ export function useClipboardList(
     () => query.data.value?.pages[0]?.total ?? items.value.length,
   );
 
+  function loadMore(): void {
+    if (
+      isPanelShown.value &&
+      query.hasNextPage.value &&
+      !query.isFetching.value // it would cancel a refetch of what changed
+    ) {
+      void query.fetchNextPage();
+    }
+  }
+  watch([isPanelShown, query.isFetching], () => {
+    if (query.data.value?.pages.length === 1 && !query.isError.value)
+      loadMore();
+  });
+
   return {
     items,
     total,
+    /** the history's version the list was read at */
+    version: computed(() => query.data.value?.pages[0]?.version ?? null),
     error: query.error,
     loading: query.isPending,
     hasMore: query.hasNextPage,
     loadingMore: query.isFetchingNextPage,
-    loadMore: () => {
-      if (query.hasNextPage.value && !query.isFetchingNextPage.value) {
-        void query.fetchNextPage();
-      }
-    },
+    loadMore,
   };
 }
 
@@ -132,8 +149,6 @@ export function useClipboardItem(
 let subscriberCount = 0;
 let unsubscribeFromHistory: (() => void) | undefined;
 let unsubscribeFromLock: (() => void) | undefined;
-// The history changed while the panel was hidden
-let missedChanges = false;
 
 function useHistoryChanges(queryClient: QueryClient): void {
   onMounted(() => {
@@ -147,19 +162,10 @@ function useHistoryChanges(queryClient: QueryClient): void {
       }
     });
     unsubscribeFromHistory ??= tiny.api.on(clipboardHistoryChangedEvent, () => {
-      // Lists on screen refetch their loaded pages; the others when next
-      // shown. The panel is hidden most of the day while every copy on the
-      // Mac lands here: then nothing is read until it shows (catchUpOnHistory)
-      const refetchType = isPanelHidden() ? "none" : "active";
-      if (refetchType === "none") missedChanges = true;
-      void queryClient.invalidateQueries({
-        queryKey: clipboardItemsQueryKey,
-        refetchType,
-      });
-      void queryClient.invalidateQueries({
-        queryKey: clipboardItemQueryKey,
-        refetchType,
-      });
+      // The list in the page refetches what it has loaded, hidden or not, so
+      // the panel opens on it; the other tabs' refetch when next shown
+      void queryClient.invalidateQueries({ queryKey: clipboardItemsQueryKey });
+      void queryClient.invalidateQueries({ queryKey: clipboardItemQueryKey });
     });
   });
   onUnmounted(() => {
@@ -173,20 +179,6 @@ function useHistoryChanges(queryClient: QueryClient): void {
   });
 }
 
-/** Before the panel shows: read what changed while it was hidden. The backend
- *  limits how long the panel waits for this: timers here run late while hidden. */
-export async function catchUpOnHistory(
-  queryClient: QueryClient,
-): Promise<void> {
-  if (!missedChanges) return;
-  missedChanges = false;
-  await Promise.all(
-    [clipboardItemsQueryKey, clipboardItemQueryKey].map((queryKey) =>
-      queryClient.refetchQueries({ queryKey, type: "active", stale: true }),
-    ),
-  );
-}
-
 function uniqueById(items: ClipboardHistoryItem[]): ClipboardHistoryItem[] {
   const seen = new Set<string>();
   return items.filter((item) => !seen.has(item.id) && seen.add(item.id));
@@ -194,9 +186,9 @@ function uniqueById(items: ClipboardHistoryItem[]): ClipboardHistoryItem[] {
 
 async function fetchClipboardPage(
   request: ClipboardListRequest,
-): Promise<ClipboardListPage> {
+): Promise<VersionedListPage> {
   const result: unknown = await tiny.api.call("clipboardItems", request);
-  const page = (result ?? {}) as Partial<ClipboardListPage>;
+  const page = (result ?? {}) as Partial<VersionedListPage>;
   const items = Array.isArray(page.items)
     ? page.items.filter(isClipboardHistoryItem)
     : [];
@@ -204,6 +196,7 @@ async function fetchClipboardPage(
     items,
     nextCursor: page.nextCursor ?? null,
     total: typeof page.total === "number" ? page.total : null,
+    version: page.version ?? null,
   };
 }
 

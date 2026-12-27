@@ -1,6 +1,5 @@
-// Pushed to the main window around the panel opening: get the list ready and
-// answer with panelReady({ id }), then that it's on screen, or put away again
-export const preparePanelEvent = "prepare-panel";
+// Pushed to the main window once the panel is on screen, with an { id } to
+// answer with panelDrawn({ id }), and once it's put away again
 export const panelShownEvent = "panel-shown";
 export const panelHiddenEvent = "panel-hidden";
 
