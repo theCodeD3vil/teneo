@@ -4,13 +4,9 @@ import config from "../tinyjs.json";
 import { menuBarIcon } from "./app-identity";
 import { devName } from "./dev-run";
 import { syncOpenPanelShortcut } from "./global-shortcut";
+import { showPanel } from "./panel";
 import { appPaths } from "./paths";
-import {
-  closeSetupWindow,
-  openSetupWindow,
-  setupWindowId,
-  showPanel,
-} from "./windows";
+import { closeSetupWindow, openSetupWindow, setupWindowId } from "./windows";
 
 // a dev run keeps its own, so it shows setup on its first launch
 const setupCompleteStoreKey = () => devName("setupComplete");

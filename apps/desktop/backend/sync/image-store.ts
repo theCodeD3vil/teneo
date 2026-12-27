@@ -16,9 +16,9 @@ import {
 
 import { initializeDatabase } from "../database";
 import { fileExists, logError } from "../files";
+import { announceHistoryChange } from "../history-version";
 import { appPaths } from "../paths";
 import { all, exclusive, run } from "../sqlite";
-import { clipboardHistoryChangedEvent } from "../types/clipboard";
 import { generateUUID } from "../utils/uuid-generator";
 
 const extensions: Record<string, string> = {
@@ -216,7 +216,7 @@ export class SqliteImageStore implements ImageStore {
         found = true;
       } else missing.push(hash);
     }
-    if (found) this.app.push(clipboardHistoryChangedEvent);
+    if (found) announceHistoryChange(this.app);
     return missing;
   }
 

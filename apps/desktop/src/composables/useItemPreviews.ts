@@ -4,6 +4,7 @@ import { computed, type MaybeRefOrGetter, toValue } from "vue";
 import { clipboardCacheDuration } from "@/composables/useClipboard";
 import { useSettings } from "@/composables/useSettings";
 import type { ClipboardHistoryItem, FilePreview } from "@/types/clipboard";
+import { isPanelShown } from "@/utils/panel-reset";
 
 /** Images and files are previewed from disk: the saved image, or the first copied file. */
 export function getPreviewPath(item: ClipboardHistoryItem): string | null {
@@ -102,7 +103,9 @@ export function useItemPreviews(
         staleTime: Infinity,
         refetchOnWindowFocus: false,
         retry: false,
-        enabled: fetching.value,
+        // only once the panel is opened: copying a link, a one-time one say,
+        // mustn't by itself contact its site
+        enabled: fetching.value && isPanelShown.value,
       })),
     ),
     combine: toMap,

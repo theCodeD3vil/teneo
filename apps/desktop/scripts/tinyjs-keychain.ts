@@ -1,6 +1,7 @@
 // macOS Keychain ACLs belong to the launcher that wrote the keys. Keep
 // noninteractive reads in that same signed executable, not in a sidecar.
-// Remove this overlay when pinned TinyJS provides a no-UI Keychain read.
+// Remove this overlay when pinned TinyJS provides a no-UI Keychain read, and
+// tinyjs-panel.ts, built in here too, is no longer needed.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -15,16 +16,13 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { replaceOnce } from "./replace-once.ts";
+import { patchBridgePanel, patchLauncherPanel } from "./tinyjs-panel.ts";
+
 const version = "0.75.1";
 const revision = "5749b8abe4ace5cc1a8f1fe472c39346ffaf69bb";
 const sourceHash =
   "c64cee66788a181911598b36824dc38f438b0de81e14a5a3a8141e90884fc822";
-
-function replaceOnce(source: string, from: string, to: string): string {
-  if (source.split(from).length !== 2)
-    throw new Error("The pinned TinyJS source no longer matches the patch");
-  return source.replace(from, () => to);
-}
 
 const frameworks = [
   "WebKit",
@@ -113,7 +111,7 @@ export function prepareTinyjs(arches: readonly ("arm64" | "x86_64")[]) {
         st = SecItemCopyMatching((__bridge CFDictionaryRef)q, &data);
       }`,
     );
-    writeFileSync(launcherSource, launcherCode);
+    writeFileSync(launcherSource, patchLauncherPanel(launcherCode));
     execFileSync("/bin/sh", [join(native, "gen-client.sh")], {
       stdio: "inherit",
     });
@@ -125,7 +123,7 @@ export function prepareTinyjs(arches: readonly ("arm64" | "x86_64")[]) {
     writeFileSync(
       bridge,
       replaceOnce(
-        readFileSync(bridge, "utf8"),
+        patchBridgePanel(readFileSync(bridge, "utf8")),
         "    secrets: {\n      async get(key) {",
         `    secrets: {
       async getWithoutPrompt(key) {

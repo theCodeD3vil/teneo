@@ -6,7 +6,14 @@ import {
   TabsList,
   TabsTrigger,
 } from "@teneo/ui/components/tabs";
-import { onBeforeMount, onMounted, onUnmounted, ref, watch } from "vue";
+import {
+  nextTick,
+  onBeforeMount,
+  onMounted,
+  onUnmounted,
+  ref,
+  watch,
+} from "vue";
 import ArrowLeftIcon from "~icons/tabler/chevron-left";
 import ArrowRightIcon from "~icons/tabler/chevron-right";
 
@@ -15,7 +22,7 @@ import { useHotkeys } from "@/composables/useHotkeys";
 import { useSettings } from "@/composables/useSettings";
 import type { QuickCopyItemNumber } from "@/constants/hotkeys";
 import { omit } from "@/utils/helpers";
-import { resetPanelEvent } from "@/utils/panel-reset";
+import { resetPanelEvent, settleHiddenPage } from "@/utils/panel-reset";
 
 import {
   clipboardItemVariants,
@@ -45,6 +52,7 @@ const debouncedSearchQuery = ref(normalizeSearchQuery(props.searchQuery));
 const {
   items: selectedItems,
   total,
+  version,
   error,
   loading,
   hasMore,
@@ -58,8 +66,8 @@ const { settings } = useSettings();
 let searchDebounceTimeout: ReturnType<typeof setTimeout> | undefined;
 
 // The panel always opens on All, on its first item: neither the tab nor the
-// item is remembered between visits. It's reset as the panel hides, and again
-// before it shows (see utils/panel-reset).
+// item is remembered between visits. It's reset as the panel hides (see
+// utils/panel-reset).
 // (the selectedItems watch below picks the first item once its list is in)
 function showAllTab(): void {
   selectedTab.value = defaultTab;
@@ -202,6 +210,19 @@ watch(
   {
     immediate: true,
   },
+);
+
+// The panel opens on this list: once it's drawn, tell the backend, which holds
+// the opening back for a list older than the history (backend/panel.ts)
+watch(
+  () => (selectedTab.value === defaultTab ? version.value : null),
+  async (drawnVersion) => {
+    if (drawnVersion === null) return;
+    await nextTick(); // the rows measured as they were added
+    settleHiddenPage();
+    await tiny.api.call("panelListDrawn", { version: drawnVersion });
+  },
+  { immediate: true, flush: "post" },
 );
 
 // how many the tab holds in all, not only the pages loaded so far

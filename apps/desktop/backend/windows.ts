@@ -1,5 +1,3 @@
-import { showPanelEvent } from "@teneo/shared/types/windows";
-
 const settingsWindowId = "settings";
 export const setupWindowId = "setup";
 export const updateWindowId = "update";
@@ -176,43 +174,6 @@ export async function closeSetupWindow(app: TinyApp): Promise<void> {
   // panel shown before that loses focus and hides itself, so wait it out.
   app.presence("menubar");
   await waitForFocusToLeave(app, teneoProcessId);
-}
-
-type TrayRect = Awaited<ReturnType<TinyApp["tray"]["position"]>>;
-
-function isSameRect(rect: TrayRect, other: TrayRect): boolean {
-  return (
-    rect?.x === other?.x &&
-    rect?.y === other?.y &&
-    rect?.width === other?.width &&
-    rect?.height === other?.height
-  );
-}
-
-/** Wait for a menu bar icon added a moment ago to take its place. */
-async function waitForTrayToSettle(app: TinyApp): Promise<boolean> {
-  // A new icon first reports a zero-height placeholder at the bottom of the
-  // screen, then slides up into the menu bar (~350ms)
-  // performance.now(), not Date.now(): a change to the Mac's clock mustn't
-  // shorten or stretch the wait (see waitForFocusToLeave)
-  const deadline = performance.now() + 2000;
-  let previousRect: TrayRect = null;
-  while (performance.now() < deadline) {
-    const rect = await app.tray.position();
-    if (rect && rect.height > 0 && isSameRect(rect, previousRect)) return true;
-    previousRect = rect;
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  }
-  return false;
-}
-
-/** Open the panel under the menu bar icon. */
-export async function showPanel(app: TinyApp): Promise<void> {
-  // Without the icon's real position the panel would open in a screen
-  // corner; the user can still click the icon
-  if (!(await waitForTrayToSettle(app))) return;
-  // The panel positions itself under the icon, so it opens itself
-  app.window("main").push(showPanelEvent);
 }
 
 export async function handleWindowClosed(

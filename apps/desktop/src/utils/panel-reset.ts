@@ -1,30 +1,37 @@
+import { computed, ref } from "vue";
+
 export const resetPanelEvent = "teneo:reset-panel";
 export const panelVisibilityEvent = "teneo:panel-visibility";
 
-// Tells TabManager to go back to the All tab. Sent as the panel hides, so the
-// render happens while it's hidden, and again before it shows in case it was
-// hidden some other way.
+// Puts the page back to how the panel opens: the All tab, at the top. Sent as
+// the panel hides, so the render happens while it's hidden.
 export function resetPanel(): void {
   window.dispatchEvent(new Event(resetPanelEvent));
 }
 
-// Whether the panel is up: null on any page but the panel's own (Settings,
-// Setup), which never hides this way
-let panelShown: boolean | null = null;
+const panelShown = ref(false);
 
-/** The panel's page, hidden: what it shows needn't be kept fresh. */
-export function isPanelHidden(): boolean {
-  return panelShown === false;
-}
+/** Whether the panel is on screen. Hidden, it keeps the start of its list up
+ *  to date, and leaves the rest until it shows. */
+export const isPanelShown = computed(() => panelShown.value);
 
 /** Tells the page the panel was just hidden or shown: while it's hidden, what
- *  it cached for the list is let go of (see usePanelIdleCleanup), and history
- *  changes wait for it to show (catchUpOnHistory). */
+ *  it cached for the list is let go of (see usePanelIdleCleanup). */
 export function notifyPanelVisibility(visible: boolean): void {
-  panelShown = visible;
+  panelShown.value = visible;
   window.dispatchEvent(
     new CustomEvent(panelVisibilityEvent, { detail: { visible } }),
   );
+}
+
+/** Draw the hidden page as it will open: laid out, and with its transitions
+ *  over. It would otherwise hold them back and play them as the panel shows. */
+export function settleHiddenPage(): void {
+  if (isPanelShown.value) return;
+  void document.body.offsetHeight;
+  for (const animation of document.getAnimations()) {
+    if (animation instanceof CSSTransition) animation.finish();
+  }
 }
 
 export function isPanelVisibilityEvent(

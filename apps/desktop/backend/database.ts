@@ -33,6 +33,7 @@ import {
   pageOrder,
   truncateTextPreview,
 } from "./history-query";
+import { announceHistoryChange } from "./history-version";
 import {
   ClipboardItemAction,
   ClipboardItemActionsVersion,
@@ -93,7 +94,6 @@ import type {
   ClipboardItemRow,
   ClipboardItemToSave,
 } from "./types/clipboard";
-import { clipboardHistoryChangedEvent } from "./types/clipboard";
 import { generateUUID } from "./utils/uuid-generator";
 
 export type { ClipboardHistoryItem } from "./types/clipboard";
@@ -747,7 +747,7 @@ export function scheduleItemsClassification(
         if (anyUnheldSecret) {
           notifyClipboardHistoryChanged(app);
         } else if (anyMetadataChanged) {
-          app.push(clipboardHistoryChangedEvent);
+          announceHistoryChange(app);
         }
       });
     })().catch(() => {
@@ -803,7 +803,7 @@ export async function persistPreviewActionResult(
       actionsVersion,
       id,
     );
-    app.push(clipboardHistoryChangedEvent);
+    announceHistoryChange(app);
   });
 }
 
@@ -1367,7 +1367,7 @@ export function onHistoryChanged(listener: () => void): () => void {
 
 /** Call after every committed clipboard-history insert, update, or deletion. */
 export function notifyClipboardHistoryChanged(app: TinyApp): void {
-  app.push(clipboardHistoryChangedEvent);
+  announceHistoryChange(app);
   for (const listener of historyListeners) {
     try {
       listener();
@@ -1677,7 +1677,7 @@ function configureHistoryProtection(
       forgetDecryptedTexts();
       app.push(historySecretsLockedEvent);
       app.push(historyProtectionChangedEvent);
-      app.push(clipboardHistoryChangedEvent);
+      announceHistoryChange(app);
     },
     unreadable,
   );
@@ -1795,7 +1795,7 @@ export async function protectHistorySecrets(
       await retireLegacyHistoryKey(app);
       if (requireAuthentication) app.push(historySecretsLockedEvent);
       app.push(historyProtectionChangedEvent);
-      app.push(clipboardHistoryChangedEvent);
+      announceHistoryChange(app);
     } finally {
       raw.fill(0);
     }

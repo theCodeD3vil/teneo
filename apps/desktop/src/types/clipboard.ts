@@ -26,4 +26,3 @@ export const clipboardItemVariants = [
 export type ClipboardItemVariant = (typeof clipboardItemVariants)[number];
 
 export type TabVariant = Exclude<ClipboardItemVariant, "empty">;
-export type MediaVariant = Extract<ClipboardItemVariant, "image" | "files">;

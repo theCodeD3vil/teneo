@@ -13,7 +13,7 @@ import {
   onHistoryChanged,
 } from "../database";
 import { isDevRun } from "../dev-run";
-import { clipboardHistoryChangedEvent } from "../types/clipboard";
+import { announceHistoryChange } from "../history-version";
 import { appIconPng } from "./app-icon-source";
 import type { Discovery } from "./discovery";
 import { MacDiscovery } from "./discovery-macos";
@@ -96,7 +96,7 @@ export async function startSyncService(
     clock,
     // what came from another device is for the windows only: it is not a
     // change of this device's to send on
-    onItemsChanged: () => app.push(clipboardHistoryChangedEvent),
+    onItemsChanged: () => announceHistoryChange(app),
     onPeersChanged: options.onPeersChanged,
     onError: options.onError,
     ...(options.trust
