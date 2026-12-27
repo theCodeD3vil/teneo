@@ -35,6 +35,31 @@ const passwordInProse = new RegExp(
   "dgi",
 );
 
+// "password of the wifi", "mot de passe du wifi", "Passwort für den Drucker".
+const purpose = String.raw`(?:\s+(?:for|of|on|du|des|de|del|della|dello|di|da|do|van|voor|für|vom|von|pour|para|per)(?:['’]|(?=\s))(?:\s*[\p{L}\d'’._-]+){1,3}?|\s+d['’][\p{L}\d_-]+)`;
+const secretLabels = String.raw`${passwordWords}|palavra-passe|clave|pass|pwd|pw|secret|(?:api|webhook|signing|client|app)[_ -]?secret|(?:private|signing|encryption|deploy|license|master|vault|unseal|api|access)[_ -]?key|token|api-schlüssel|geheimschlüssel|zugriffstoken|clé (?:api|secrète|privée)|jeton(?: d['’](?:accès|api))?|clave (?:api|secreta|privada)|chiave (?:api|segreta|privata)|chave (?:api|secreta|privada)|api-sleutel|geheime sleutel`;
+const labelledValue = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])(?:${secretLabels})["']?(?<purpose>${purpose})?[ \t]*[:=][ \t]*["'\x60]?(?<value>[^\s"'\x60<>,;]{6,})`,
+  "dgiu",
+);
+const passwordSentence = new RegExp(
+  String.raw`(?<![\p{L}\p{N}])(?:${passwordWords}|palavra-passe|clave)${purpose}?\s+(?:is|es|est|ist|lautet|é|è|to|auf|a|à|en|in)\s+(?:(?:now|jetzt|ahora|maintenant|agora|adesso|nu)\s+)?(?<value>[^\s"'<>]{6,})`,
+  "dgiu",
+);
+// Case matters here: "mysql -P" is a port.
+const commandPasswords = [
+  /\bmysql(?:dump|admin)?\b[^\n|;]{0,200}?\s-p["']?(?<value>[^\s"']{4,})/dg,
+  /\bcurl\b[^\n|;]{0,200}?\s(?:-u|--user)[ =]["']?[^\s:"']+:(?<value>[^\s"']{4,})/dg,
+  /\bdocker login\b[^\n|;]{0,200}?\s-p[ =]?["']?(?<value>[^\s"']{4,})/dg,
+  /\s--(?:password|token|api-key|secret)[ ]["']?(?<value>(?=[^\s"']*\d)(?=[^\s"']*[A-Za-z])[^\s"'-][^\s"']{5,})/dg,
+];
+// Codes in groups, "4471 9023" or "K7QM-29XT", right after what they are for.
+const splitCode = String.raw`(?:\d{3}[- ]\d{3}|\d{4}[- ]\d{4}|[A-Z\d]{4,5}(?:-[A-Z\d]{4,5})+)(?![- ]?[\p{L}\d])`;
+const splitCodes = new RegExp(
+  String.raw`(?:[Bb]ackup|[Rr]ecovery|[Ee]mergency|[Vv]erification|[Ss]ecurity|[Ll]ogin|[Oo]ne.time|2FA|OTP|[Ss]ecours|[Rr]écupération|[Vv]érification|[Rr]espaldo|[Rr]ecuperación|[Vv]erificación|[Nn]otfall|[Ee]rsatz|[Ww]iederherstellungs|[Bb]estätigungs)[ -]?(?:[Cc]odes?|[Kk]ey|[Pp]hrase|[Ss]chlüssel)?[^\d\n]{0,40}?\n?[ \t]*(?<codes>${splitCode}(?:[\s,;]+${splitCode})*)`,
+  "dgu",
+);
+
 // The multilingual cues Teneo-V1 was trained and benchmarked with.
 const accessCue =
   /login|sign.in|authenticat|authoriz|verify|verification|unlock|credential|passcode|password|keypad|\bpin\b|recover|access|connexion|connecter|vérifi|authentif|autorisa|accès|déverrou|identit|sesión|verifica|acceso|autentic|autoriz|desbloqu|identidad|código|contraseña|seña|sicherheit|anmeld|zugang|prüf|authentifiz|entsperr|kennwort|passwort|bestätig|\btan\b/i;
@@ -68,7 +93,11 @@ function isPlaceholder(value: string): boolean {
 }
 
 /** Must stay the format Teneo-V1 was trained on: other values are hidden too. */
-function redactedContext(text: string, start: number, end: number): string {
+export function redactedContext(
+  text: string,
+  start: number,
+  end: number,
+): string {
   const redact = (part: string) =>
     part.replace(/\b[\w-]*\d[\w-]*\b/g, "[OTHER]");
   const before = text.slice(Math.max(0, start - contextLength), start);
@@ -80,6 +109,9 @@ function redactedContext(text: string, start: number, end: number): string {
 function isPath(value: string): boolean {
   return value.includes("/") && value.split("/").every((p) => p.length < 12);
 }
+
+const hasLetterAndDigit = (value: string) =>
+  /\p{L}/u.test(value) && /\d/.test(value);
 
 /** Part of a date, time, decimal, version, address or URL. */
 function isPartOfLargerNumber(text: string, start: number, end: number) {
@@ -158,6 +190,43 @@ export function credentialCandidates(text: string): CredentialCandidate[] {
       continue;
     add(range[0], range[0] + value.length, true);
   }
+  // Less certain labels and sentences count only with a value that looks like
+  // a password, and the model decides when other words sit in between.
+  for (const pattern of [labelledValue, passwordSentence]) {
+    for (const match of sample.matchAll(pattern)) {
+      const range = match.indices?.groups?.value;
+      if (!range) continue;
+      const value = sample.slice(...range).replace(/[.,;:)\]}]+$/, "");
+      if (
+        value.length < 6 ||
+        !hasLetterAndDigit(value) ||
+        /^[<[$%{]|\(|:\/\//.test(value) ||
+        codeReference.test(value)
+      )
+        continue;
+      const isDirect =
+        pattern === labelledValue && match.groups?.purpose === undefined;
+      add(range[0], range[0] + value.length, !isDirect);
+    }
+  }
+  for (const pattern of commandPasswords) {
+    for (const match of sample.matchAll(pattern)) {
+      const range = match.indices?.groups?.value;
+      if (range && !/^[$%<]/.test(match.groups!.value!)) add(...range);
+    }
+  }
+  if (text.length <= shortCodeTextLimit) {
+    for (const match of sample.matchAll(splitCodes)) {
+      const start = match.indices?.groups?.codes?.[0];
+      if (start === undefined) continue;
+      for (const code of match.groups!.codes!.matchAll(
+        new RegExp(splitCode, "gu"),
+      )) {
+        if (/\d/.test(code[0]))
+          add(start + code.index, start + code.index + code[0].length, true);
+      }
+    }
+  }
 
   // In prose or an unfamiliar format a nearby credential cue isn't enough
   // to treat an identifier as a secret. Let the model look at the context.
@@ -165,6 +234,8 @@ export function credentialCandidates(text: string): CredentialCandidate[] {
     const value = match[0];
     const start = match.index;
     const end = start + value.length;
+    // "$DEPLOY_TOKEN_2" names a variable.
+    if (/\$\{?$/.test(sample.slice(Math.max(0, start - 2), start))) continue;
     const isShortCode = /^\d{4,8}$/.test(value);
     if (isShortCode) {
       if (

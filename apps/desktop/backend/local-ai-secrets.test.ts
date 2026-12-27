@@ -108,6 +108,48 @@ test("keeps every character of a password typed after a label", () => {
   ]);
 });
 
+test("finds secrets behind more labels, sentences, commands and split codes", () => {
+  const values = (text: string) =>
+    credentialCandidates(text).map(({ start, end }) => text.slice(start, end));
+  for (const [text, ...expected] of [
+    ["ACME_SECRET=Zt5mVn8kLp", "Zt5mVn8kLp"],
+    ["webhook secret for Slack: hook8Tram2", "hook8Tram2"],
+    ["Clé secrète : Vn8kLp92Qx", "Vn8kLp92Qx"],
+    ["Geheimschlüssel: Vn8kLp92Qx", "Vn8kLp92Qx"],
+    ["le mot de passe du wifi : Tulipe2031", "Tulipe2031"],
+    ["Mot de passe du réseau invité est Tulipe2031.", "Tulipe2031"],
+    ["la clave del wifi es Tulipan2031", "Tulipan2031"],
+    ["a senha da rede é Tulipa2031", "Tulipa2031"],
+    ["La password del wifi è Tulipano2031", "Tulipano2031"],
+    ["I changed the password to tulip2031", "tulip2031"],
+    ["ich habe das Passwort auf Tulpe2031 geändert", "Tulpe2031"],
+    ["mysql -u root -pTulip2031 shop", "Tulip2031"],
+    ["curl -u nora:Tulip2031 https://acme.test", "Tulip2031"],
+    ["docker login -u nora -p Tulip2031", "Tulip2031"],
+    ["acme login --token Tulip2031x", "Tulip2031x"],
+    ["Recovery codes:\n5512 8034\n6620 1175", "5512 8034", "6620 1175"],
+    ["Code de secours : B4XN-77QD-W2HM", "B4XN-77QD-W2HM"],
+  ] as Array<[string, ...string[]]>)
+    expect([text, ...values(text)]).toEqual([text, ...expected]);
+
+  for (const text of [
+    "tests pass: 412, fail: 0",
+    "secret: backend-tls",
+    "token limit: gpt4mini",
+    "mysql -u root -p shop",
+    "mysql -h db.test -P 33060 -u root",
+    'curl -u "$USER:$PASSWORD" https://acme.test',
+    "docker login -u nora --password-stdin",
+    "acme login --token $ACME_TOKEN_2",
+    "const pass = readPass(file2)",
+    "clave: string",
+    "Order 5512 8034 has shipped",
+    "Call us on 555-812 or 0800 1234",
+    "I sent the password to nora yesterday",
+  ])
+    expect([text, ...values(text)]).toEqual([text]);
+});
+
 test("applies one answer to each uncertain value and hides it from the others", () => {
   const text =
     "Docs page kP9_xR4vN2mQ8zL7wT5 covers login. Send mW7JOh9_kYe406Cz2QR as the bearer.";
