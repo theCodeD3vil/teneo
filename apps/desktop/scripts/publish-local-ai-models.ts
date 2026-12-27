@@ -3,7 +3,8 @@
 // keeping large ML weights separate from Teneo's signed app release pipeline.
 //
 // Usage (from apps/desktop):
-//   bun scripts/publish-local-ai-models.ts [--dir /path/to/tenny]
+//   bun scripts/publish-local-ai-models.ts [--dir /path/to/tenny] [--check]
+// With --check it only verifies the local files and never contacts GitHub.
 /* oxlint-disable no-console -- CLI release utility */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -104,6 +105,31 @@ const tokenizerSource = existsSync(
   ? join(sourceDir, classifierModel.tokenizer.filename)
   : join(sourceDir, "tokenizer.model");
 
+/** The licence, credits and model description that go out with the weights. */
+const documentsDir = join(desktop, "native", "local-ai", "tenny");
+const repoDocuments = ["LICENSE", "NOTICE", "README.md"];
+const releaseDocuments = ["LICENSE", "NOTICE"];
+
+/** Creates or updates a file on the repository's default branch. */
+function putRepoFile(name: string) {
+  const path = `repos/${REPO}/contents/${name}`;
+  const content = readFileSync(join(documentsDir, name)).toString("base64");
+  const current = getGithubResource<{ sha: string; content: string }>(path);
+  if (current?.content.replace(/\s/g, "") === content) return;
+  console.log(`==> ${current ? "Updating" : "Adding"} ${name} in ${REPO}`);
+  runGh([
+    "api",
+    "--method",
+    "PUT",
+    path,
+    "-f",
+    `message=${current ? "Update" : "Add"} ${name}`,
+    "-f",
+    `content=${content}`,
+    ...(current ? ["-f", `sha=${current.sha}`] : []),
+  ]);
+}
+
 const stageDir = mkdtempSync(join(tmpdir(), "teneo-models-publish-"));
 try {
   const stagedWeights = join(stageDir, classifierModel.weights.filename);
@@ -142,109 +168,107 @@ try {
     `| \`${classifierModel.weights.filename}\` | ${classifierModel.weights.bytes.toLocaleString("en-US")} | \`${classifierModel.weights.sha256}\` |`,
     `| \`${classifierModel.tokenizer.filename}\` | ${classifierModel.tokenizer.bytes.toLocaleString("en-US")} | \`${classifierModel.tokenizer.sha256}\` |`,
     "",
+    "Licensed under Apache 2.0. See LICENSE, and NOTICE for the works it is based on.",
+    "",
     "Teneo verifies both exact byte size and SHA-256 digest in native code before passing read-only file descriptors to `TeneoInference.xpc`.",
     "",
   ].join("\n");
   writeFileSync(notesPath, notes);
 
-  console.log(`==> Checking GitHub authentication and repository ${REPO}`);
-  runGh(["api", "user", "--jq", ".login"]);
-  const repoPath = `repos/${REPO}`;
-  const repo = getGithubResource<{ private: boolean }>(repoPath);
-  if (repo?.private) {
-    throw new Error(
-      `${REPO} must be public; refusing to change its visibility`,
-    );
-  }
-  if (!repo) {
-    console.log(`==> Creating public repository ${REPO}`);
-    runGh([
-      "repo",
-      "create",
-      REPO,
-      "--public",
-      "--description",
-      "Verified on-device ML model artifacts for Teneo",
-    ]);
-  }
-
-  const hasCommits = getGithubResource<{ name: string }[]>(
-    `${repoPath}/branches?per_page=1`,
-  )?.length;
-  if (!hasCommits) {
-    console.log(`==> Initializing ${REPO} README on its default branch`);
-    const readme = [
-      "# teneo-models",
-      "",
-      "Immutable, SHA-256-pinned on-device model artifacts for [Teneo](https://github.com/theCodeD3vil/teneo).",
-      "",
-      "Teneo downloads these files only when a user explicitly opts into Local AI in Settings, verifies exact byte length and SHA-256 digest locally, and runs inference inside an App-Sandboxed XPC service with zero network entitlements.",
-      "",
-      "## Releases",
-      "",
-      `- **\`${TAG}\`** — MiniLMv2 lookup-quantized Q12 credential classifier (\`${classifierModel.weights.filename}\` + \`${classifierModel.tokenizer.filename}\`).`,
-      "",
-    ].join("\n");
-    runGh([
-      "api",
-      "--method",
-      "PUT",
-      `${repoPath}/contents/README.md`,
-      "-f",
-      "message=Initialize model artifact repository",
-      "-f",
-      `content=${Buffer.from(readme, "utf8").toString("base64")}`,
-    ]);
-  }
-
-  const release = getGithubResource<{
-    draft: boolean;
-    assets: { name: string; size: number; digest: string | null }[];
-  }>(`${repoPath}/releases/tags/${TAG}`);
-  if (!release) {
-    console.log(`==> Creating release ${TAG} and uploading verified assets`);
-    runGh([
-      "release",
-      "create",
-      TAG,
-      "--repo",
-      REPO,
-      "--title",
-      `${classifierModel.name} ${classifierModel.version}`,
-      "--notes-file",
-      notesPath,
-      stagedWeights,
-      stagedTokenizer,
-      sumsPath,
-    ]);
-  } else {
-    for (const [filename, bytes, sha256] of [
-      [
-        classifierModel.weights.filename,
-        classifierModel.weights.bytes,
-        classifierModel.weights.sha256,
-      ],
-      [
-        classifierModel.tokenizer.filename,
-        classifierModel.tokenizer.bytes,
-        classifierModel.tokenizer.sha256,
-      ],
-      ["SHA256SUMS", Buffer.byteLength(sums), sha256File(sumsPath)],
-    ] as const) {
-      const asset = release.assets.find((entry) => entry.name === filename);
-      if (asset?.size !== bytes || asset.digest !== `sha256:${sha256}`) {
-        throw new Error(
-          `${REPO}@${TAG} already exists with a missing or mismatched ${filename}; refusing to overwrite a pinned release`,
-        );
-      }
+  for (const name of repoDocuments) {
+    if (!existsSync(join(documentsDir, name))) {
+      throw new Error(`Missing ${name} in ${documentsDir}`);
     }
-    if (release.draft) throw new Error(`${REPO}@${TAG} is still a draft`);
-    console.log(`==> Release ${TAG} already contains all verified assets`);
+  }
+  if (!readFileSync(join(documentsDir, "README.md"), "utf8").includes(TAG)) {
+    throw new Error(`The model README doesn't mention ${TAG}`);
+  }
+  if (process.argv.includes("--check")) {
+    console.log(`==> ${TAG} is ready to publish`);
+    console.log(notes);
+  } else {
+    publish();
   }
 
-  console.log(`==> Published ${REPO}@${TAG}`);
-  console.log(`    ${classifierModel.weights.url}`);
-  console.log(`    ${classifierModel.tokenizer.url}`);
+  function publish() {
+    console.log(`==> Checking GitHub authentication and repository ${REPO}`);
+    runGh(["api", "user", "--jq", ".login"]);
+    const repoPath = `repos/${REPO}`;
+    const repo = getGithubResource<{ private: boolean }>(repoPath);
+    if (repo?.private) {
+      throw new Error(
+        `${REPO} must be public; refusing to change its visibility`,
+      );
+    }
+    if (!repo) {
+      console.log(`==> Creating public repository ${REPO}`);
+      runGh([
+        "repo",
+        "create",
+        REPO,
+        "--public",
+        "--description",
+        "Verified on-device ML model artifacts for Teneo",
+      ]);
+    }
+
+    // Before the release, so that its tag includes them.
+    for (const name of repoDocuments) putRepoFile(name);
+
+    const release = getGithubResource<{
+      draft: boolean;
+      assets: { name: string; size: number; digest: string | null }[];
+    }>(`${repoPath}/releases/tags/${TAG}`);
+    if (!release) {
+      console.log(`==> Creating release ${TAG} and uploading verified assets`);
+      runGh([
+        "release",
+        "create",
+        TAG,
+        "--repo",
+        REPO,
+        "--title",
+        `${classifierModel.name} ${classifierModel.version}`,
+        "--notes-file",
+        notesPath,
+        stagedWeights,
+        stagedTokenizer,
+        sumsPath,
+        ...releaseDocuments.map((name) => join(documentsDir, name)),
+      ]);
+    } else {
+      for (const [filename, bytes, sha256] of [
+        [
+          classifierModel.weights.filename,
+          classifierModel.weights.bytes,
+          classifierModel.weights.sha256,
+        ],
+        [
+          classifierModel.tokenizer.filename,
+          classifierModel.tokenizer.bytes,
+          classifierModel.tokenizer.sha256,
+        ],
+        ["SHA256SUMS", Buffer.byteLength(sums), sha256File(sumsPath)],
+        ...releaseDocuments.map((name) => {
+          const path = join(documentsDir, name);
+          return [name, statSync(path).size, sha256File(path)] as const;
+        }),
+      ] as const) {
+        const asset = release.assets.find((entry) => entry.name === filename);
+        if (asset?.size !== bytes || asset.digest !== `sha256:${sha256}`) {
+          throw new Error(
+            `${REPO}@${TAG} already exists with a missing or mismatched ${filename}; refusing to overwrite a pinned release`,
+          );
+        }
+      }
+      if (release.draft) throw new Error(`${REPO}@${TAG} is still a draft`);
+      console.log(`==> Release ${TAG} already contains all verified assets`);
+    }
+
+    console.log(`==> Published ${REPO}@${TAG}`);
+    console.log(`    ${classifierModel.weights.url}`);
+    console.log(`    ${classifierModel.tokenizer.url}`);
+  }
 } finally {
   rmSync(stageDir, { recursive: true, force: true });
 }

@@ -39,3 +39,7 @@ published separately in
 [`theCodeD3vil/teneo-models@tenny-v2.0.0`](https://github.com/theCodeD3vil/teneo-models/releases/tag/tenny-v2.0.0);
 `bun run local-ai:publish-models` verifies local files against the app's
 catalog and will not overwrite existing pinned assets.
+
+Tenny's licence, credits and public README are in [`tenny/`](tenny). The publish
+script puts them in the models repository, and `LICENSE` and `NOTICE` in the
+release. A published release can't be changed, so run it with `--check` first.

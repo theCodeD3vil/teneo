@@ -1,0 +1,38 @@
+Tenny
+Copyright 2026 theCodeD3vil
+
+Tenny is licensed under the Apache License, Version 2.0. See LICENSE.
+
+Tenny is a modified version of these works, each under the MIT License:
+
+- multilingual-MiniLMv2-L6-mnli-xnli, by Moritz Laurer
+  https://huggingface.co/MoritzLaurer/multilingual-MiniLMv2-L6-mnli-xnli
+  Used through its ONNX conversion by onnx-community:
+  https://huggingface.co/onnx-community/multilingual-MiniLMv2-L6-mnli-xnli-ONNX
+- MiniLM, Copyright (c) Microsoft Corporation
+  https://github.com/microsoft/unilm
+- XLM-RoBERTa and its tokenizer, Copyright (c) Facebook, Inc. and its affiliates
+  https://github.com/facebookresearch/fairseq
+
+Changes: a new classification head, the last four of six encoder layers and the
+head trained again on synthetic text, and the vocabulary table compressed.
+
+The MIT License, which applies to the works listed above:
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
