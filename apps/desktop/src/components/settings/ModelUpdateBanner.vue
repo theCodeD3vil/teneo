@@ -39,12 +39,9 @@ async function download(): Promise<void> {
     <AlertTitle>{{ model.name }} is ready to download</AlertTitle>
     <AlertDescription class="text-foreground/60 text-xs">
       <span v-if="hasFailed" role="alert">
-        The download couldn’t be completed or verified.
+        Couldn’t download or verify it.
       </span>
-      <template v-else>
-        The new Local AI model finds more passwords and codes. Until you
-        download it, some ordinary text may stay hidden.
-      </template>
+      <template v-else> Finds more passwords and codes. </template>
     </AlertDescription>
     <AlertAction class="top-1/2 -translate-y-1/2">
       <Button
