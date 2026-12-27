@@ -108,7 +108,19 @@ try {
   await tjs.makeDir(modelsDir, { recursive: true });
   await tjs.link(gemmaWeights, `${modelsDir}/${gemmaModel.filename}`);
 
+  // A file from an older version is offered as an update, then replaced.
+  const oldWeights = `${modelsDir}/${classifierModel.weights.filename}`;
+  const oldFile = await tjs.open(oldWeights, "w");
+  await oldFile.write(new TextEncoder().encode("older model"));
+  await oldFile.close();
+  const needsUpdate = async () =>
+    (await getLocalAiStatus(app)).models.find(
+      (m) => m.id === classifierModel.id,
+    )?.needsUpdate;
+  check(await needsUpdate(), "an older model file is offered as an update");
+
   const afterQ12 = await downloadLocalAi(classifierModel.id, app);
+  check(!(await needsUpdate()), "the update is not offered once installed");
   check(
     afterQ12.models.find((m) => m.id === classifierModel.id)?.installed ===
       true,
@@ -123,6 +135,23 @@ try {
   check((await enableLocalAi(true, app)).enabled, "Local AI enabled");
   const database = await initializeDatabase(app);
   check(await turnOnSecretEncryption(app), "secret encryption enabled");
+
+  // Tenny is installed, so everyday codes are checked too.
+  const doorCode = await saveText("Side door code: 5512");
+  const orderNumber = await saveText("Order code 88120 has shipped");
+  check(
+    doorCode.secrets.length === 1 && orderNumber.secrets.length === 1,
+    "everyday codes are masked on save once Tenny is installed",
+  );
+  await waitForLocalAiIdle();
+  check(
+    (await getClipboardItem(doorCode.id, app))?.secrets.length === 1,
+    "Tenny keeps a door code masked",
+  );
+  check(
+    (await getClipboardItem(orderNumber.id, app))?.secrets.length === 0,
+    "Tenny clears an order number",
+  );
 
   // 2. Copy BTS test A: Benign lookalike in prose is masked + encrypted immediately,
   //    then unmasked + decrypted behind the scenes by Q12, bumping syncSeq so peers receive it.

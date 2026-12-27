@@ -1,13 +1,14 @@
-// What TinyJS lacks for backend/panel.ts to open the panel in the right place,
-// at once and without a flash:
-// - macOS opens a panel by scaling it past its size and back, for a quarter of
-//   a second in which all of its text is blurred: that's turned off
+// What TinyJS lacks for backend/panel.ts to open the panel in the right place
+// and at once:
 // - a click says where the icon was, instead of leaving that to a question
 //   asked afterwards, which macOS doesn't always answer
 // - a click says whether its own press already closed the panel. The press
 //   takes the keyboard from the panel, which hides; the release is the click,
 //   and must not open it again
 // - tray.position() says whether the icon can be seen
+// - the panel's page stays awake while it's hidden. WebKit suspends a page four
+//   minutes after it was last seen and hides what it had drawn, so the panel
+//   opened empty for a moment
 // Remove this when pinned TinyJS covers these.
 import { replaceOnce } from "./replace-once.ts";
 
@@ -91,10 +92,14 @@ export function patchLauncherPanel(source: string): string {
   );
   patched = replaceOnce(
     patched,
-    `static void panel_front(NSWindow *win) {
+    `  if (WKWebView *wv = webview_for_id(g_w, "main"))
+    apply_webview_prefs(wv.configuration);
 `,
-    `static void panel_front(NSWindow *win) {
-  win.animationBehavior = NSWindowAnimationBehaviorNone;
+    `  if (WKWebView *wv = webview_for_id(g_w, "main")) {
+    apply_webview_prefs(wv.configuration);
+    wv.configuration.preferences.inactiveSchedulingPolicy =
+        WKInactiveSchedulingPolicyNone;
+  }
 `,
   );
   return replaceOnce(

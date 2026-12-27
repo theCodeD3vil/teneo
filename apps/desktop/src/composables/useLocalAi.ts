@@ -1,4 +1,4 @@
-import { readonly, ref } from "vue";
+import { computed, readonly, ref } from "vue";
 
 import { type LocalAiStatus, localAiStatusEvent } from "@/types/local-ai";
 
@@ -35,4 +35,14 @@ export function refreshLocalAi() {
       pending = undefined;
     });
   return pending;
+}
+
+/** The model to download again after an app update brought a newer version. */
+export function useModelUpdate() {
+  const localAi = useLocalAi();
+  return computed(() =>
+    localAi.value?.optedIn
+      ? localAi.value.models.find((entry) => entry.needsUpdate)
+      : undefined,
+  );
 }

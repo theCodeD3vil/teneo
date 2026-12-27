@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import Button from "@teneo/ui/components/button/Button.vue";
 import Kbd from "@teneo/ui/components/kbd/Kbd.vue";
+import { computed } from "vue";
 import TickIcon from "~icons/tabler/check";
 import CommandIcon from "~icons/tabler/command";
 import ShutDownIcon from "~icons/tabler/power";
@@ -8,6 +9,7 @@ import Settings from "~icons/tabler/settings";
 
 import { useCopiedNotice } from "@/composables/useCopiedNotice";
 import { useHotkeyPreview } from "@/composables/useHotkeyPreview";
+import { useModelUpdate } from "@/composables/useLocalAi";
 
 import HotkeyPreview from "./HotkeyPreview.vue";
 
@@ -17,6 +19,12 @@ defineProps<{
 
 const { hotkeyProgress } = useHotkeyPreview();
 const { isCopiedNoticeShown } = useCopiedNotice();
+const modelUpdate = useModelUpdate();
+const settingsLabel = computed(() =>
+  modelUpdate.value
+    ? `Settings: ${modelUpdate.value.name} is ready to download`
+    : "Settings",
+);
 
 function openSettings(): void {
   void tiny.api.call("openSettings");
@@ -73,10 +81,15 @@ function quitApp(): void {
       <Button
         variant="ghost"
         size="icon"
-        title="Settings"
-        class="hover:bg-foreground/5! dark:hover:bg-foreground/10! text-foreground/70 hover:text-foreground"
+        :title="settingsLabel"
+        :aria-label="settingsLabel"
+        class="hover:bg-foreground/5! dark:hover:bg-foreground/10! text-foreground/70 hover:text-foreground relative"
         @click="openSettings">
         <Settings />
+        <span
+          v-if="modelUpdate"
+          aria-hidden="true"
+          class="bg-primary absolute top-1.5 right-1.5 size-1.5 rounded-full" />
       </Button>
       <Button
         variant="ghost"

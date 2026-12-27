@@ -64,6 +64,7 @@ const models = computed<readonly LocalAiModelStatus[]>(() => {
       bytes: value.model.bytes,
       available: value.available,
       installed: value.installed,
+      needsUpdate: false,
       downloading: value.downloading,
       downloadedBytes: value.downloadedBytes,
     },
@@ -154,12 +155,28 @@ const remove = (id: string) =>
         <template #status>
           <SettingsStatus
             v-if="!entry.downloading"
-            :tone="entry.installed ? 'success' : 'neutral'"
+            :tone="
+              entry.installed
+                ? 'success'
+                : entry.needsUpdate
+                  ? 'warning'
+                  : 'neutral'
+            "
             live>
-            {{ entry.installed ? "Installed" : "Not installed" }}
+            {{
+              entry.installed
+                ? "Installed"
+                : entry.needsUpdate
+                  ? "Update available"
+                  : "Not installed"
+            }}
           </SettingsStatus>
         </template>
-        <template #description> {{ formatSizeMb(entry.bytes) }} MB </template>
+        <template #description>
+          <template v-if="entry.version"
+            >Version {{ entry.version }} · </template
+          >{{ formatSizeMb(entry.bytes) }} MB
+        </template>
         <Button
           v-if="entry.installed"
           variant="ghost"
@@ -175,7 +192,7 @@ const remove = (id: string) =>
           size="sm"
           :disabled="!entry.available || busy || status.downloading"
           @click="download(entry.id)">
-          Download
+          {{ entry.needsUpdate ? "Update" : "Download" }}
         </Button>
         <template v-if="entry.downloading" #footer>
           <TransferProgress
@@ -190,7 +207,12 @@ const remove = (id: string) =>
         {{ error }}
       </p>
       <p
-        v-if="!status.available || (status.optedIn && !status.installed)"
+        v-if="
+          !status.available ||
+          (status.optedIn &&
+            !status.installed &&
+            !models.some((entry) => entry.needsUpdate))
+        "
         role="status"
         class="px-3 py-2 text-sm">
         The sandboxed runner isn’t ready.

@@ -15,7 +15,6 @@ import {
   localAiModelsDirectory,
   maxInferenceBytes,
 } from "./local-ai-model";
-import { credentialCandidates } from "./local-ai-secrets";
 import { appPaths } from "./paths";
 
 const classifierIdleSeconds = 5;
@@ -34,6 +33,9 @@ let classifierVerification:
   | { key: string; answer: Promise<boolean> }
   | undefined;
 
+/** The last answer of `hasVerifiedClassifier`, for saving without waiting. */
+let classifierReady = false;
+
 let inferenceChain: Promise<void> = Promise.resolve();
 const backgroundTasks = new Set<Promise<unknown>>();
 
@@ -41,6 +43,7 @@ export function isLocalAiOptedIn(app: TinyApp): Promise<boolean> {
   optIn ??= app.store.get(preference()).then(
     (value) => {
       optedInCached = value === true;
+      if (optedInCached) void hasVerifiedClassifier(app);
       return optedInCached;
     },
     () => {
@@ -54,6 +57,10 @@ export function isLocalAiOptedIn(app: TinyApp): Promise<boolean> {
 
 export function isLocalAiOptedInSync(): boolean {
   return optedInCached;
+}
+
+export function isClassifierReady(): boolean {
+  return classifierReady;
 }
 
 export async function primeLocalAiState(app: TinyApp): Promise<boolean> {
@@ -239,6 +246,11 @@ async function hasVerifiedGemma(app: TinyApp): Promise<boolean> {
 }
 
 async function hasVerifiedClassifier(app: TinyApp): Promise<boolean> {
+  classifierReady = await verifyClassifier(app).catch(() => false);
+  return classifierReady;
+}
+
+async function verifyClassifier(app: TinyApp): Promise<boolean> {
   if (!(await isSandboxReady())) return false;
   const { weights, tokenizer } = await classifierPaths(app);
   const [wStat, tStat] = await Promise.all([
@@ -518,16 +530,20 @@ export async function getLocalAiStatus(app: TinyApp): Promise<LocalAiStatus> {
     avail ? hasVerifiedGemma(app) : Promise.resolve(false),
     avail ? hasVerifiedClassifier(app) : Promise.resolve(false),
   ]);
+  const { weights } = await classifierPaths(app);
+  const hasClassifierFile = (await bytesAt(weights)) > 0;
 
   const models: LocalAiModelStatus[] = [
     {
       id: classifierModel.id,
       name: classifierModel.name,
+      version: classifierModel.version,
       role: classifierModel.role,
       description: classifierModel.description,
       bytes: classifierModel.bytes,
       available: avail,
       installed: classifierInstalled,
+      needsUpdate: avail && !classifierInstalled && hasClassifierFile,
       downloading: downloadingModelId === classifierModel.id,
       downloadedBytes:
         downloadingModelId === classifierModel.id ? downloadedBytes : 0,
@@ -540,6 +556,7 @@ export async function getLocalAiStatus(app: TinyApp): Promise<LocalAiStatus> {
       bytes: gemmaModel.bytes,
       available: avail,
       installed: gemmaInstalled,
+      needsUpdate: false,
       downloading: downloadingModelId === gemmaModel.id,
       downloadedBytes:
         downloadingModelId === gemmaModel.id ? downloadedBytes : 0,
@@ -641,7 +658,7 @@ async function installClassifierModel(
 
   let stagedFromLocal = false;
   if (isDevRun()) {
-    const devArtifactDir = `${desktopRoot()}/${localAiBuildFolder}/benchmarks/minilm-finetune/lookup-quant/artifact-lean`;
+    const devArtifactDir = `${desktopRoot()}/${localAiBuildFolder}/tenny`;
     const [localW, localT] = await Promise.all([
       tjs.stat(`${devArtifactDir}/model.onnx`).catch(() => null),
       tjs.stat(`${devArtifactDir}/tokenizer.model`).catch(() => null),
@@ -820,6 +837,7 @@ export async function removeLocalAi(app: TinyApp, id?: unknown) {
       await removeFileIfPresent(weights);
       await removeFileIfPresent(tokenizer);
       classifierVerification = undefined;
+      classifierReady = false;
     }
     if (removeGemma) {
       await removeFileIfPresent(await gemmaPath(app));
@@ -940,21 +958,4 @@ export async function classifyLocalAiText(
     const answer = await runClient(gemmaArgs("preview", path), input);
     return epoch === generation ? answer || null : null;
   });
-}
-
-export async function detectLocalAiCredentials(text: string, app: TinyApp) {
-  if (!(await isLocalAiOptedIn(app))) return [];
-  const candidates = credentialCandidates(text);
-  if (!candidates.length) return [];
-
-  // One inference per capture. An explicit field is already a strong signal.
-  // If there are additional ambiguous candidates, or the runner is unavailable,
-  // keep them masked rather than treating an unchecked value as benign.
-  const ambiguous = candidates.find((candidate) => candidate.context);
-  const answer = ambiguous?.context
-    ? await classifyLocalAiText("secrets", ambiguous.context, app)
-    : null;
-  return candidates
-    .filter((candidate) => candidate !== ambiguous || answer !== "no_signal")
-    .map(({ start, end, label }) => ({ start, end, label }));
 }

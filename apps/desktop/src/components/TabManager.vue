@@ -21,8 +21,13 @@ import { useClipboardList } from "@/composables/useClipboard";
 import { useHotkeys } from "@/composables/useHotkeys";
 import { useSettings } from "@/composables/useSettings";
 import type { QuickCopyItemNumber } from "@/constants/hotkeys";
+import { activeItemAfterChange } from "@/utils/active-item";
 import { omit } from "@/utils/helpers";
-import { resetPanelEvent, settleHiddenPage } from "@/utils/panel-reset";
+import {
+  isPanelShown,
+  resetPanelEvent,
+  settleHiddenPage,
+} from "@/utils/panel-reset";
 
 import {
   clipboardItemVariants,
@@ -203,9 +208,11 @@ watch(selectedTab, () => {
 watch(
   selectedItems,
   (items) => {
-    if (!items.some((item) => item.id === activeItemId.value)) {
-      activeItemId.value = items[0]?.id ?? null;
-    }
+    activeItemId.value = activeItemAfterChange(
+      items,
+      activeItemId.value,
+      isPanelShown.value,
+    );
   },
   {
     immediate: true,
